@@ -299,6 +299,67 @@ def scan_template_file(path: Path, result: ScanResult) -> None:
             )
 
 
+CONFIG_SECRET_LINE = re.compile(
+    r"""^\s*(?:export\s+)?(?P<key>"[^"]+"|'[^']+'|[A-Za-z_][A-Za-z0-9_-]*)\s*(?P<separator>=|:)\s*(?P<value>.*?)\s*$"""
+)
+PLACEHOLDER_SECRET = re.compile(
+    r"^(?:your[_ -].*|change[_ -]?me|replace[_ -].*|placeholder|example|<.*>|\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*)$",
+    re.IGNORECASE,
+)
+
+
+def _config_secret_value(raw_value: str) -> str | None:
+    """Retourne une valeur de secret exploitable, sans commentaires ni placeholders."""
+    value = raw_value.strip().rstrip(",").strip()
+    if not value:
+        return None
+    if value.startswith(('"', "'")):
+        quote = value[0]
+        end = value.rfind(quote)
+        if end <= 0:
+            return None
+        value = value[1:end]
+    else:
+        value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+    if len(value) < 4 or value.lower() in {"null", "none", "true", "false"}:
+        return None
+    if re.match(r"https?://", value, re.IGNORECASE) or PLACEHOLDER_SECRET.fullmatch(value):
+        return None
+    return value
+
+
+def scan_config_file(path: Path, result: ScanResult) -> None:
+    """Recherche les secrets évidents dans .env, YAML et JSON sans exécuter le contenu."""
+    try:
+        content = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    for line_number, line in enumerate(content.splitlines(), start=1):
+        stripped = line.lstrip()
+        if not stripped or stripped.startswith(("#", "//")):
+            continue
+        match = CONFIG_SECRET_LINE.match(line)
+        if not match:
+            continue
+        key = match.group("key").strip("\"'")
+        separator = match.group("separator")
+        if path.name.startswith(".env") or path.suffix.lower() == ".env":
+            if separator != "=":
+                continue
+        elif separator != ":":
+            continue
+        if not SECRET_NAMES.fullmatch(key):
+            continue
+        secret = _config_secret_value(match.group("value"))
+        if secret is None:
+            continue
+        result.add(
+            str(path), line_number, "SEC-001", SEV_CRITICAL,
+            f"Secret potentiellement codé en dur dans le fichier de configuration (« {key} »).",
+            "Remplacer cette valeur par une variable d'environnement ou un gestionnaire de secrets.",
+        )
+
+
 def scan_directory(root: Path) -> ScanResult:
     """Analyse un fichier unique ou récursivement un répertoire."""
     result = ScanResult()
@@ -317,4 +378,9 @@ def scan_directory(root: Path) -> ScanResult:
             scan_python_file(path, result)
         elif path.suffix.lower() == ".html":
             scan_template_file(path, result)
+        elif (
+            path.name.startswith(".env")
+            or path.suffix.lower() in {".env", ".yaml", ".yml", ".json"}
+        ):
+            scan_config_file(path, result)
     return result
