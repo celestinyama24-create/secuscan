@@ -73,6 +73,26 @@ La sortie `--json` produit un rapport versionné contenant la cible, la date UTC
 
 Codes de sortie : `0` = aucun constat au-dessus du seuil, `1` = constats détectés, `2` = erreur d'audit.
 
+## Historique des analyses
+
+Chaque analyse est automatiquement enregistrée au format JSON dans `~/.secuscan/history` (dans le profil de l'utilisateur). Les rapports restent sur la machine et ne sont pas envoyés à un service externe.
+
+```bash
+# Afficher les analyses enregistrées
+secuscan --history
+
+# Afficher le rapport JSON d'une analyse précise
+secuscan --show-history IDENTIFIANT
+
+# Choisir un autre répertoire pour l'historique
+secuscan ./mon-projet --history-dir ./mes-rapports
+
+# Désactiver l'enregistrement pour une analyse
+secuscan ./mon-projet --no-history
+```
+
+L'identifiant de chaque analyse est affiché après le scan. L'historique conserve le rapport structuré, la cible, la date, le niveau de risque et les constats. Les fichiers JSON peuvent être archivés ou exploités par d'autres outils.
+
 ## Limites connues
 
 - L'analyse du code repose sur des règles statiques ; elle ne réalise pas encore une analyse complète des flux de données (taint analysis).
