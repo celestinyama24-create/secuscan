@@ -144,3 +144,36 @@ def test_detects_password_keyword_argument(tmp_path):
 def test_does_not_flag_yaml_safe_load(tmp_path):
     findings = _scan(tmp_path, "import yaml\nyaml.safe_load(stream)\n")
     assert "DESER-001" not in findings
+
+
+def test_does_not_flag_render_template_string_with_literal_template(tmp_path):
+    findings = _scan(tmp_path, 'from flask import render_template_string\\nrender_template_string("<p>{{ name }}</p>", name=user)\\n')
+    assert "XSS-002" not in findings
+
+
+def test_does_not_flag_render_template_string_with_named_static_template(tmp_path):
+    findings = _scan(
+        tmp_path,
+        'from flask import render_template_string\\n'
+        'TEMPLATE = "<p>{{ name }}</p>"\\n'
+        'render_template_string(TEMPLATE, name=user)\\n',
+    )
+    assert "XSS-002" not in findings
+
+
+def test_detects_dynamic_render_template_string(tmp_path):
+    findings = _scan(
+        tmp_path,
+        'from flask import render_template_string\\n'
+        'render_template_string(f"<p>{user_input}</p>")\\n',
+    )
+    assert "XSS-002" in findings
+
+
+def test_secuscan_dashboard_does_not_flag_its_static_template():
+    from secuscan.scanner import ScanResult, scan_python_file
+
+    dashboard = Path(__file__).parents[1] / "secuscan" / "web.py"
+    result = ScanResult()
+    scan_python_file(dashboard, result)
+    assert not [finding for finding in result.findings if finding.rule == "XSS-002"]
