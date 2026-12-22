@@ -1,0 +1,50 @@
+"""Tests du stockage et de la consultation de l'historique."""
+import json
+
+import pytest
+
+from secuscan.history import list_history, load_history, save_report
+
+
+def sample_report(target="demo"):
+    return {
+        "schema_version": "1.0",
+        "tool": "secuscan",
+        "version": "0.1.0",
+        "target": target,
+        "generated_at": "2026-12-22T12:00:00+00:00",
+        "summary": {
+            "total_findings": 2,
+            "by_severity": {"critique": 1, "haute": 1},
+            "risk_level": "critique",
+        },
+        "findings": [],
+    }
+
+
+def test_save_list_and_load_history(tmp_path):
+    scan_id = save_report(sample_report(), tmp_path)
+
+    entries = list_history(tmp_path)
+    assert len(entries) == 1
+    assert entries[0]["id"] == scan_id
+    assert entries[0]["target"] == "demo"
+    assert entries[0]["total_findings"] == 2
+    assert load_history(scan_id, tmp_path)["tool"] == "secuscan"
+
+
+def test_history_ignores_invalid_json_files(tmp_path):
+    (tmp_path / "broken.json").write_text("{", encoding="utf-8")
+    save_report(sample_report(), tmp_path)
+
+    assert len(list_history(tmp_path)) == 1
+
+
+def test_load_history_rejects_path_traversal(tmp_path):
+    with pytest.raises(ValueError, match="invalide"):
+        load_history("../outside", tmp_path)
+
+
+def test_load_history_reports_missing_id(tmp_path):
+    with pytest.raises(FileNotFoundError, match="introuvable"):
+        load_history("missing", tmp_path)
