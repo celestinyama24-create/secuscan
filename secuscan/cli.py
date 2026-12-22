@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import List, Optional
 
 from . import __version__
 from .scanner import scan_directory
@@ -31,7 +32,7 @@ def _print_text(result) -> None:
     print(f"Total : {len(result.findings)} constat(s) — {summary}")
 
 
-def main(argv: list | None = None) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="secuscan",
         description="Analyseur statique de sécurité pour applications web Python (Django / Flask).",
