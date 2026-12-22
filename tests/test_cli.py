@@ -5,11 +5,14 @@ import json
 from secuscan.cli import main
 
 
-def test_cli_returns_zero_when_no_finding(tmp_path):
+def test_cli_returns_zero_when_no_finding(tmp_path, capsys):
     source = tmp_path / "clean.py"
     source.write_text('print("hello")\n', encoding="utf-8")
 
     assert main([str(source), "--no-history"]) == 0
+    output = capsys.readouterr().out
+    assert "Aucun constat détecté par les règles actuelles de SecuScan." in output
+    assert "Aucune faille connue détectée" not in output
 
 
 def test_cli_returns_one_for_high_finding_by_default(tmp_path):
