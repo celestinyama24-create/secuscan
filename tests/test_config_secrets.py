@@ -66,6 +66,32 @@ def test_ignores_non_secret_yaml_and_json_keys(tmp_path):
     assert not [item for item in findings if item.rule == "SEC-001"]
 
 
+
+def test_detects_common_cloud_and_application_secret_names(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        ".env",
+        "CLIENT_SECRET=client-secret-value-123\n"
+        "JWT_SECRET=jwt-signing-secret-123\n"
+        "REFRESH_TOKEN=refresh-token-value-123\n"
+        "AWS_SECRET_ACCESS_KEY=aws-secret-value-123\n"
+        "DB_PASSWORD=database-password-123\n",
+    )
+    assert len([item for item in findings if item.rule == "SEC-001"]) == 5
+
+
+def test_ignores_similarly_named_non_secret_config_keys(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        ".env",
+        "CLIENT_ID=public-client-id\n"
+        "JWT_ALGORITHM=HS256\n"
+        "ACCESS_KEY_ID=public-access-key-id\n"
+        "SESSION_NAME=frontend-session\n",
+    )
+    assert not [item for item in findings if item.rule == "SEC-001"]
+
+
 def test_config_secret_finding_contains_line_number(tmp_path):
     findings = _scan_file(tmp_path, "settings.yml", "debug: false\npassword: hardcoded-pass-123\n")
     secret_findings = [item for item in findings if item.rule == "SEC-001"]
