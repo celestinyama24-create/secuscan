@@ -41,7 +41,8 @@ class ScanResult:
 
 SQL_SINKS = {"execute", "executemany", "executescript", "raw", "extra"}
 SECRET_NAMES = re.compile(
-    r"(password|passwd|secret|api[_-]?key|apikey|token|private[_-]?key)", re.IGNORECASE
+    r"^(password|passwd|secret|secret_key|api[_-]?key|apikey|access_token|auth_token|private[_-]?key)$",
+    re.IGNORECASE,
 )
 
 
@@ -59,6 +60,31 @@ class _Visitor(ast.NodeVisitor):
         self.result = result
         # Nom de variable -> type d'assemblage SQL dynamique constaté.
         self.dynamic_sql_names: dict[str, str] = {}
+        self.module_aliases: dict[str, str] = {}
+        self.imported_names: dict[str, str] = {}
+
+    def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
+        for alias in node.names:
+            self.module_aliases[alias.asname or alias.name.split(".")[0]] = alias.name
+        self.generic_visit(node)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:  # noqa: N802
+        module = node.module or ""
+        for alias in node.names:
+            self.imported_names[alias.asname or alias.name] = f"{module}.{alias.name}".strip(".")
+        self.generic_visit(node)
+
+    def _call_target(self, func: ast.AST) -> tuple[str | None, str | None]:
+        if isinstance(func, ast.Name):
+            imported = self.imported_names.get(func.id)
+            if imported:
+                module, _, member = imported.rpartition(".")
+                return module, member
+            return None, func.id
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            module = self.module_aliases.get(func.value.id, func.value.id)
+            return module, func.attr
+        return None, None
 
     def _flag(self, node: ast.AST, rule: str, severity: str, message: str, fix: str) -> None:
         self.result.add(self.filename, getattr(node, "lineno", 0), rule, severity, message, fix)
@@ -73,20 +99,22 @@ class _Visitor(ast.NodeVisitor):
                     # Ne pas conserver une ancienne affectation devenue obsolète.
                     self.dynamic_sql_names.pop(target.id, None)
 
-            name = getattr(target, "id", None)
-            if name and SECRET_NAMES.search(name) and isinstance(node.value, ast.Constant):
+            name = target.id if isinstance(target, ast.Name) else (
+                target.attr if isinstance(target, ast.Attribute) else None
+            )
+            if name and SECRET_NAMES.fullmatch(name) and isinstance(node.value, ast.Constant):
                 value = node.value.value
-                if isinstance(value, str) and len(value) >= 4:
+                if isinstance(value, str) and len(value) >= 4 and not re.match(r"https?://", value):
                     self._flag(
                         node, "SEC-001", SEV_CRITICAL,
-                        f"Secret codé en dur dans la variable « {name} ».",
+                        f"Secret codé en dur dans « {name} ».",
                         "Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).",
                     )
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         func = node.func
-        method = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        module, method = self._call_target(func)
 
         if method in SQL_SINKS and node.args:
             arg = node.args[0]
@@ -106,14 +134,14 @@ class _Visitor(ast.NodeVisitor):
                     "Utiliser des paramètres de requête au lieu de concaténer la valeur.",
                 )
 
-        if method == "system":
+        if module == "os" and method == "system":
             self._flag(
                 node, "CMD-001", SEV_CRITICAL,
                 "os.system() exécute une commande shell : risque d'injection de commandes.",
                 "Préférer subprocess.run([...], shell=False) avec une liste d'arguments.",
             )
 
-        if method == "run" and isinstance(func, ast.Attribute):
+        if module == "subprocess" and method in {"run", "Popen", "call", "check_call", "check_output"}:
             for kw in node.keywords:
                 if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
                     self._flag(
@@ -136,7 +164,7 @@ class _Visitor(ast.NodeVisitor):
                 "Utiliser render_template() avec un fichier de template statique.",
             )
 
-        if method == "load" and isinstance(func, ast.Attribute):
+        if module == "yaml" and method == "load":
             is_safe = any(
                 kw.arg == "Loader" and "Safe" in ast.dump(kw.value)
                 for kw in node.keywords
@@ -148,8 +176,7 @@ class _Visitor(ast.NodeVisitor):
                     "Utiliser yaml.safe_load().",
                 )
 
-        if method == "loads" and isinstance(func, ast.Attribute):
-            if isinstance(func.value, ast.Name) and func.value.id == "pickle":
+        if module == "pickle" and method == "loads":
                 self._flag(
                     node, "DESER-002", SEV_HIGH,
                     "pickle.loads() sur des données non fiables : exécution de code possible.",
@@ -170,7 +197,7 @@ class _Visitor(ast.NodeVisitor):
                     "Désactiver le mode debug en production.",
                 )
 
-        if method in {"eval", "exec"}:
+        if module is None and isinstance(func, ast.Name) and method in {"eval", "exec"}:
             self._flag(
                 node, "EVAL-001" if method == "eval" else "EVAL-002", SEV_HIGH,
                 f"Utilisation de {method}() : exécution de code potentiellement arbitraire.",
