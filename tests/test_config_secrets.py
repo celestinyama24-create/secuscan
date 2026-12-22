@@ -1,0 +1,73 @@
+from pathlib import Path
+
+from secuscan.scanner import scan_directory
+
+
+def _scan_file(tmp_path: Path, filename: str, content: str):
+    target = tmp_path / filename
+    target.write_text(content, encoding="utf-8")
+    return scan_directory(target).findings
+
+
+def test_detects_secret_in_env_file(tmp_path):
+    findings = _scan_file(tmp_path, ".env", "API_KEY=hardcoded-api-key-value\n")
+    assert any(item.rule == "SEC-001" for item in findings)
+
+
+def test_detects_secret_in_yaml_file(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        "settings.yaml",
+        "database:\n  password: 'hardcoded-database-password'\n",
+    )
+    assert any(item.rule == "SEC-001" for item in findings)
+
+
+def test_detects_secret_in_json_file(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        "settings.json",
+        '{\n  "secret_key": "hardcoded-json-secret-value"\n}\n',
+    )
+    assert any(item.rule == "SEC-001" for item in findings)
+
+
+
+def test_detects_secret_in_compact_json_object(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        "settings.json",
+        '{"database": {"password": "hardcoded-compact-json-secret"}}\\n',
+    )
+    assert any(item.rule == "SEC-001" for item in findings)
+
+
+def test_ignores_placeholders_urls_and_empty_values_in_config(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        ".env.example",
+        "PASSWORD=\n"
+        "API_KEY=your_api_key_here\n"
+        "ACCESS_TOKEN=${ACCESS_TOKEN}\n"
+        "TOKEN_URL=https://example.com/token\n"
+        "USERNAME=celestin\n",
+    )
+    assert not [item for item in findings if item.rule == "SEC-001"]
+
+
+def test_ignores_non_secret_yaml_and_json_keys(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        "settings.yaml",
+        "username: celestin\n"
+        "tokenizer: bert\n"
+        "token_url: https://example.com/token\n",
+    )
+    assert not [item for item in findings if item.rule == "SEC-001"]
+
+
+def test_config_secret_finding_contains_line_number(tmp_path):
+    findings = _scan_file(tmp_path, "settings.yml", "debug: false\npassword: hardcoded-pass-123\n")
+    secret_findings = [item for item in findings if item.rule == "SEC-001"]
+    assert secret_findings
+    assert secret_findings[0].line == 2
