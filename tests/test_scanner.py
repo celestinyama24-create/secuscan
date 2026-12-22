@@ -147,16 +147,16 @@ def test_does_not_flag_yaml_safe_load(tmp_path):
 
 
 def test_does_not_flag_render_template_string_with_literal_template(tmp_path):
-    findings = _scan(tmp_path, 'from flask import render_template_string\\nrender_template_string("<p>{{ name }}</p>", name=user)\\n')
+    findings = _scan(tmp_path, 'from flask import render_template_string\nrender_template_string("<p>{{ name }}</p>", name=user)\n')
     assert "XSS-002" not in findings
 
 
 def test_does_not_flag_render_template_string_with_named_static_template(tmp_path):
     findings = _scan(
         tmp_path,
-        'from flask import render_template_string\\n'
-        'TEMPLATE = "<p>{{ name }}</p>"\\n'
-        'render_template_string(TEMPLATE, name=user)\\n',
+        'from flask import render_template_string\n'
+        'TEMPLATE = "<p>{{ name }}</p>"\n'
+        'render_template_string(TEMPLATE, name=user)\n',
     )
     assert "XSS-002" not in findings
 
@@ -164,8 +164,8 @@ def test_does_not_flag_render_template_string_with_named_static_template(tmp_pat
 def test_detects_dynamic_render_template_string(tmp_path):
     findings = _scan(
         tmp_path,
-        'from flask import render_template_string\\n'
-        'render_template_string(f"<p>{user_input}</p>")\\n',
+        'from flask import render_template_string\n'
+        'render_template_string(f"<p>{user_input}</p>")\n',
     )
     assert "XSS-002" in findings
 
@@ -177,3 +177,13 @@ def test_secuscan_dashboard_does_not_flag_its_static_template():
     result = ScanResult()
     scan_python_file(dashboard, result)
     assert not [finding for finding in result.findings if finding.rule == "XSS-002"]
+
+
+def test_flags_safe_filter_inside_static_render_template_string(tmp_path):
+    findings = _scan(
+        tmp_path,
+        'from flask import render_template_string\n'
+        'TEMPLATE = "<p>{{ user_input|safe }}</p>"\n'
+        'render_template_string(TEMPLATE)\n',
+    )
+    assert "XSS-002" in findings
