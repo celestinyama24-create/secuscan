@@ -32,6 +32,16 @@ def test_detects_secret_in_json_file(tmp_path):
     assert any(item.rule == "SEC-001" for item in findings)
 
 
+
+def test_detects_secret_in_compact_json_object(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        "settings.json",
+        '{"database": {"password": "hardcoded-compact-json-secret"}}\\n',
+    )
+    assert any(item.rule == "SEC-001" for item in findings)
+
+
 def test_ignores_placeholders_urls_and_empty_values_in_config(tmp_path):
     findings = _scan_file(
         tmp_path,
