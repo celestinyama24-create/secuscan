@@ -44,7 +44,6 @@ DATABASE_URL_CREDENTIALS = re.compile(
     r"(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss)"
     r"(?:\+[a-z0-9_.-]+)?://[^/@:\s]+:[^/@\s]+@"
 )
-)
 
 
 def _has_database_url_credentials(value: str) -> bool:
