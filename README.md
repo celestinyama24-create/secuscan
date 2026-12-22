@@ -33,6 +33,9 @@ pip install -e ".[security]"
 
 ## Utilisation
 
+# Générer un rapport JSON structuré
+secuscan ./mon-projet --json
+
 ```bash
 # Analyser le code source
 secuscan ./mon-projet
@@ -50,6 +53,9 @@ secuscan ./mon-projet --dependencies --fail-on moyenne
 SecuScan recherche récursivement les fichiers `requirements*.txt` et les audite avec `pip-audit`.
 L'audit interroge les bases publiques de vulnérabilités et nécessite une connexion Internet.
 Les dépendances du projet analysé ne sont pas installées ni exécutées par SecuScan.
+
+
+La sortie `--json` produit un rapport versionné contenant la cible, la date UTC de génération, le nombre total de constats, leur répartition par sévérité, le niveau de risque le plus élevé observé et le détail des constats avec leurs correctifs. Le niveau de risque reprend la sévérité la plus élevée trouvée ; SecuScan ne calcule pas de score numérique arbitraire.
 
 Codes de sortie : `0` = aucun constat au-dessus du seuil, `1` = constats détectés, `2` = erreur d'audit.
 
