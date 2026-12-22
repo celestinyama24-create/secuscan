@@ -1,0 +1,77 @@
+"""Tests de SecuScan : chaque règle est vérifiée sur un extrait vulnérable."""
+
+from pathlib import Path
+
+from secuscan.scanner import scan_directory
+
+
+def _scan(tmp_path: Path, code: str, filename: str = "app.py") -> dict:
+    (tmp_path / filename).write_text(code, encoding="utf-8")
+    result = scan_directory(tmp_path)
+    return {f.rule: f for f in result.findings}
+
+
+def test_detects_fstring_sql_injection(tmp_path):
+    f = _scan(tmp_path, 'q = f"SELECT * FROM u WHERE id = {uid}"\ncursor.execute(q)\n')
+    assert "SQLI-003" in f or "SQLI-001" in f
+
+
+def test_detects_concatenated_sql(tmp_path):
+    f = _scan(tmp_path, 'cursor.execute("SELECT * FROM u WHERE n = \'" + name + "\'")\n')
+    assert "SQLI-002" in f
+
+
+def test_detects_hardcoded_secret(tmp_path):
+    f = _scan(tmp_path, 'SECRET_KEY = "supersecret123"\n')
+    assert "SEC-001" in f
+
+
+def test_detects_debug_true(tmp_path):
+    f = _scan(tmp_path, "app.run(debug=True)\n")
+    assert "CFG-001" in f
+
+
+def test_detects_os_system(tmp_path):
+    f = _scan(tmp_path, "import os\nos.system(cmd)\n")
+    assert "CMD-001" in f
+
+
+def test_detects_shell_true(tmp_path):
+    f = _scan(tmp_path, "import subprocess\nsubprocess.run(cmd, shell=True)\n")
+    assert "CMD-002" in f
+
+
+def test_detects_mark_safe(tmp_path):
+    f = _scan(tmp_path, "from django.utils.safestring import mark_safe\nmark_safe(html)\n")
+    assert "XSS-001" in f
+
+
+def test_detects_unsafe_yaml(tmp_path):
+    f = _scan(tmp_path, "import yaml\ncfg = yaml.load(stream)\n")
+    assert "DESER-001" in f
+
+
+def test_detects_pickle_loads(tmp_path):
+    f = _scan(tmp_path, "import pickle\ndata = pickle.loads(blob)\n")
+    assert "DESER-002" in f
+
+
+def test_detects_verify_false(tmp_path):
+    f = _scan(tmp_path, "import requests\nrequests.get(url, verify=False)\n")
+    assert "TLS-001" in f
+
+
+def test_clean_code_has_no_findings(tmp_path):
+    f = _scan(
+        tmp_path,
+        'import sqlite3\n'
+        'cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))\n'
+        'PASSWORD = None\n',
+    )
+    assert not f, f"Constats inattendus : {list(f)}"
+
+
+def test_template_safe_filter(tmp_path):
+    code = "<div>{{ user_input | safe }}</div>\n"
+    f = _scan(tmp_path, code, filename="page.html")
+    assert "XSS-010" in f

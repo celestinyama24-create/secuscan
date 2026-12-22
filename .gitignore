@@ -1,0 +1,16 @@
+# Fichiers Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Outils
+.pytest_cache/
+.mypy_cache/
+
+# Système
+.DS_Store
+*.log
