@@ -41,8 +41,9 @@ class ScanResult:
 
 SQL_SINKS = {"execute", "executemany", "executescript", "raw", "extra"}
 DATABASE_URL_CREDENTIALS = re.compile(
-    r"(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|redis|rediss)"
-    r"(?:\\+[a-z0-9_.-]+)?://[^/@:\\s]+:[^/@\\s]+@"
+    r"(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss)"
+    r"(?:\+[a-z0-9_.-]+)?://[^/@:\s]+:[^/@\s]+@"
+)
 )
 
 
