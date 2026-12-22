@@ -25,38 +25,25 @@ Installation de base :
 pip install -e .
 ```
 
-Pour activer l'audit des dépendances :
+Options complémentaires :
 
 ```bash
-pip install -e ".[security]"
-```
-
-Pour activer l'export des rapports PDF :
-
-```bash
-pip install -e ".[pdf]"
+pip install -e ".[security]"  # audit des dépendances
+pip install -e ".[pdf]"       # export PDF
+pip install -e ".[web]"       # tableau de bord local
 ```
 
 ## Utilisation
-
-# Générer un rapport JSON structuré
-secuscan ./mon-projet --json
-
-# Générer un rapport PDF
-secuscan ./mon-projet --pdf rapport.pdf
-
-# Générer simultanément les rapports JSON et PDF
-secuscan ./mon-projet --json --pdf rapport.pdf
 
 ```bash
 # Analyser le code source
 secuscan ./mon-projet
 
-# Analyser le code et les dépendances déclarées dans requirements*.txt
+# Analyser le code et les dépendances déclarées
 secuscan ./mon-projet --dependencies
 
-# Sortie JSON pour intégration CI
-secuscan ./mon-projet --dependencies --json
+# Générer les rapports JSON et PDF
+secuscan ./mon-projet --json --pdf rapport.pdf
 
 # Faire échouer la commande dès une faille de sévérité moyenne
 secuscan ./mon-projet --dependencies --fail-on moyenne
@@ -66,12 +53,26 @@ SecuScan recherche récursivement les fichiers `requirements*.txt` et les audite
 L'audit interroge les bases publiques de vulnérabilités et nécessite une connexion Internet.
 Les dépendances du projet analysé ne sont pas installées ni exécutées par SecuScan.
 
-
-L'option `--pdf rapport.pdf` exporte le même rapport structuré dans un document PDF paginé, avec synthèse, répartition par sévérité et détail des constats. L'option `--json` peut être combinée avec `--pdf` pour produire les deux formats au cours du même scan.
-
-La sortie `--json` produit un rapport versionné contenant la cible, la date UTC de génération, le nombre total de constats, leur répartition par sévérité, le niveau de risque le plus élevé observé et le détail des constats avec leurs correctifs. Le niveau de risque reprend la sévérité la plus élevée trouvée ; SecuScan ne calcule pas de score numérique arbitraire.
+La sortie JSON produit un rapport versionné contenant la cible, la date UTC de génération, le nombre total de constats, leur répartition par sévérité, le niveau de risque le plus élevé observé et le détail des constats avec leurs correctifs. Le niveau de risque reprend la sévérité la plus élevée trouvée ; SecuScan ne calcule pas de score numérique arbitraire.
 
 Codes de sortie : `0` = aucun constat au-dessus du seuil, `1` = constats détectés, `2` = erreur d'audit.
+
+## Tableau de bord web local
+
+Installez l'option web puis démarrez le tableau de bord :
+
+```bash
+pip install -e ".[web]"
+secuscan --web
+```
+
+Ouvrez ensuite **http://127.0.0.1:5000** dans votre navigateur. Pour choisir un autre port :
+
+```bash
+secuscan --web --port 5050
+```
+
+Le tableau de bord affiche les 20 dernières analyses de l'historique local, leur niveau de risque, le nombre de constats et le détail des vulnérabilités. Il est volontairement en lecture seule et écoute uniquement sur `127.0.0.1` : il n'expose pas le tableau de bord au réseau local ou à Internet. Il ne lance pas d'analyse depuis le navigateur.
 
 ## Historique des analyses
 
