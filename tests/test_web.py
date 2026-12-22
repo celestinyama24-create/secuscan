@@ -1,0 +1,68 @@
+"""Tests du tableau de bord web local SecuScan."""
+from secuscan.history import save_report
+from secuscan.web import create_app
+
+
+def sample_report(message="Injection SQL détectée"):
+    return {
+        "schema_version": "1.0",
+        "tool": "secuscan",
+        "version": "0.1.0",
+        "target": "/projets/demo",
+        "generated_at": "2026-12-22T10:00:00+00:00",
+        "summary": {
+            "total_findings": 1,
+            "by_severity": {
+                "critique": 1, "haute": 0, "moyenne": 0, "faible": 0, "info": 0
+            },
+            "risk_level": "critique",
+        },
+        "findings": [{
+            "file": "app.py",
+            "line": 12,
+            "rule": "SQLI-001",
+            "severity": "critique",
+            "message": message,
+            "fix": "Utiliser une requête paramétrée.",
+        }],
+    }
+
+
+def test_dashboard_shows_empty_history(tmp_path):
+    client = create_app(tmp_path).test_client()
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Aucune analyse enregistrée" in response.get_data(as_text=True)
+
+
+def test_dashboard_lists_saved_scan_and_detail(tmp_path):
+    scan_id = save_report(sample_report(), tmp_path)
+    client = create_app(tmp_path).test_client()
+
+    response = client.get("/")
+    page = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Analyses enregistrées" in page
+    assert "SQLI-001" not in page
+    assert scan_id in page
+
+    detail = client.get(f"/scan/{scan_id}")
+    detail_page = detail.get_data(as_text=True)
+    assert detail.status_code == 200
+    assert "Injection SQL détectée" in detail_page
+    assert "Utiliser une requête paramétrée." in detail_page
+
+
+def test_dashboard_escapes_untrusted_report_content(tmp_path):
+    scan_id = save_report(sample_report("<script>alert('x')</script>"), tmp_path)
+    response = create_app(tmp_path).test_client().get(f"/scan/{scan_id}")
+    page = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "<script>alert(" not in page
+    assert "&lt;script&gt;" in page
+
+
+def test_dashboard_returns_404_for_unknown_or_invalid_scan(tmp_path):
+    client = create_app(tmp_path).test_client()
+    assert client.get("/scan/not-found").status_code == 404
+    assert client.get("/scan/../../etc/passwd").status_code == 404
