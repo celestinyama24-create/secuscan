@@ -5,6 +5,7 @@ import ast
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 SEV_INFO = "info"
 SEV_LOW = "faible"
@@ -44,7 +45,7 @@ SECRET_NAMES = re.compile(
 )
 
 
-def _sql_expression_kind(node: ast.AST) -> str | None:
+def _sql_expression_kind(node: ast.AST) -> Optional[str]:
     if isinstance(node, ast.JoinedStr):
         return "f-string"
     if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):
