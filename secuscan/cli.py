@@ -15,9 +15,9 @@ from .dependency_audit import (
 )
 from .scanner import scan_directory
 from .report import build_report
+from .severity import SEVERITY_ORDER
 from .history import default_history_dir, list_history, load_history, save_report
 
-SEVERITY_ORDER = ["critique", "haute", "moyenne", "faible", "info"]
 EXIT_CLEAN = 0
 EXIT_FINDINGS = 1
 EXIT_ERROR = 2
