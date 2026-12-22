@@ -8,11 +8,17 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
+from .dependency_audit import (
+    DependencyAuditError,
+    find_requirement_files,
+    scan_dependencies,
+)
 from .scanner import scan_directory
 
 SEVERITY_ORDER = ["critique", "haute", "moyenne", "faible", "info"]
 EXIT_CLEAN = 0
 EXIT_FINDINGS = 1
+EXIT_ERROR = 2
 
 
 def _print_text(result) -> None:
@@ -20,7 +26,8 @@ def _print_text(result) -> None:
         print("Aucun constat. Aucune faille connue détectée.")
         return
     for finding in result.findings:
-        print(f"[{finding.severity.upper():8}] {finding.file}:{finding.line}  {finding.rule}")
+        location = f"{finding.file}:{finding.line}" if finding.line else finding.file
+        print(f"[{finding.severity.upper():8}] {location}  {finding.rule}")
         print(f"           {finding.message}")
         print(f"           Correctif : {finding.fix}")
         print()
@@ -40,6 +47,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("path", help="Fichier ou répertoire à analyser")
     parser.add_argument("--json", action="store_true", help="Sortie JSON")
     parser.add_argument(
+        "--dependencies", action="store_true",
+        help="Auditer aussi les fichiers requirements*.txt avec pip-audit",
+    )
+    parser.add_argument(
         "--fail-on", default="haute", choices=SEVERITY_ORDER,
         help="Sévérité minimale qui fait échouer le scan (défaut : haute)",
     )
@@ -53,6 +64,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.error(f"Chemin non pris en charge : {root}")
 
     result = scan_directory(root)
+
+    if args.dependencies:
+        requirement_files = find_requirement_files(root)
+        if not requirement_files:
+            print("Aucun fichier requirements*.txt trouvé ; audit des dépendances ignoré.", file=sys.stderr)
+        else:
+            try:
+                dependency_result = scan_dependencies(root)
+            except DependencyAuditError as exc:
+                print(f"Erreur d'audit des dépendances : {exc}", file=sys.stderr)
+                return EXIT_ERROR
+            result.findings.extend(dependency_result.findings)
 
     if args.json:
         payload = {
