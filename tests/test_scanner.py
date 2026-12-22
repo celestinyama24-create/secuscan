@@ -75,3 +75,26 @@ def test_template_safe_filter(tmp_path):
     code = "<div>{{ user_input | safe }}</div>\n"
     f = _scan(tmp_path, code, filename="page.html")
     assert "XSS-010" in f
+
+
+def test_scans_single_python_file(tmp_path):
+    source = tmp_path / "single.py"
+    source.write_text('SECRET_KEY = "not-a-real-key-123"\\n', encoding="utf-8")
+    result = scan_directory(source)
+    assert any(item.rule == "SEC-001" for item in result.findings)
+
+
+def test_scans_single_html_file(tmp_path):
+    source = tmp_path / "single.html"
+    source.write_text("<p>{{ value | safe }}</p>\\n", encoding="utf-8")
+    result = scan_directory(source)
+    assert any(item.rule == "XSS-010" for item in result.findings)
+
+
+def test_does_not_flag_parameterized_sql(tmp_path):
+    findings = _scan(
+        tmp_path,
+        'cursor.execute("SELECT * FROM users WHERE id = %s", (user_id,))\\n',
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
