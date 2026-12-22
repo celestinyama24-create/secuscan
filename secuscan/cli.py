@@ -25,7 +25,7 @@ EXIT_ERROR = 2
 
 def _print_text(result) -> None:
     if not result.findings:
-        print("Aucun constat. Aucune faille connue détectée.")
+        print("Aucun constat détecté par les règles actuelles de SecuScan.")
         return
     for finding in result.findings:
         location = f"{finding.file}:{finding.line}" if finding.line else finding.file
