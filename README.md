@@ -31,10 +31,22 @@ Pour activer l'audit des dépendances :
 pip install -e ".[security]"
 ```
 
+Pour activer l'export des rapports PDF :
+
+```bash
+pip install -e ".[pdf]"
+```
+
 ## Utilisation
 
 # Générer un rapport JSON structuré
 secuscan ./mon-projet --json
+
+# Générer un rapport PDF
+secuscan ./mon-projet --pdf rapport.pdf
+
+# Générer simultanément les rapports JSON et PDF
+secuscan ./mon-projet --json --pdf rapport.pdf
 
 ```bash
 # Analyser le code source
@@ -54,6 +66,8 @@ SecuScan recherche récursivement les fichiers `requirements*.txt` et les audite
 L'audit interroge les bases publiques de vulnérabilités et nécessite une connexion Internet.
 Les dépendances du projet analysé ne sont pas installées ni exécutées par SecuScan.
 
+
+L'option `--pdf rapport.pdf` exporte le même rapport structuré dans un document PDF paginé, avec synthèse, répartition par sévérité et détail des constats. L'option `--json` peut être combinée avec `--pdf` pour produire les deux formats au cours du même scan.
 
 La sortie `--json` produit un rapport versionné contenant la cible, la date UTC de génération, le nombre total de constats, leur répartition par sévérité, le niveau de risque le plus élevé observé et le détail des constats avec leurs correctifs. Le niveau de risque reprend la sévérité la plus élevée trouvée ; SecuScan ne calcule pas de score numérique arbitraire.
 
