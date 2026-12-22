@@ -97,3 +97,49 @@ def test_config_secret_finding_contains_line_number(tmp_path):
     secret_findings = [item for item in findings if item.rule == "SEC-001"]
     assert secret_findings
     assert secret_findings[0].line == 2
+
+
+def test_detects_database_credentials_in_env_url(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        ".env",
+        "DATABASE_URL=postgresql://app_user:super-secret-pass@db.example.com/app\n",
+    )
+    assert [item.rule for item in findings] == ["SEC-002"]
+
+
+def test_detects_database_credentials_in_yaml_and_json(tmp_path):
+    yaml_findings = _scan_file(
+        tmp_path,
+        "settings.yaml",
+        "database_url: mysql://app:database-pass@db.example.com/app\n",
+    )
+    json_findings = _scan_file(
+        tmp_path,
+        "settings.json",
+        '{"database_url": "mongodb+srv://app:database-pass@cluster.example.com/app"}\n',
+    )
+    assert any(item.rule == "SEC-002" for item in yaml_findings)
+    assert any(item.rule == "SEC-002" for item in json_findings)
+
+
+def test_ignores_database_urls_without_embedded_credentials(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        ".env",
+        "DATABASE_URL=postgresql://db.example.com/app\n"
+        "API_ENDPOINT=https://example.com/api\n"
+        "REDIS_URL=redis://cache.example.com:6379/0\n",
+    )
+    assert not [item for item in findings if item.rule == "SEC-002"]
+
+
+def test_database_url_finding_does_not_expose_the_password(tmp_path):
+    findings = _scan_file(
+        tmp_path,
+        ".env",
+        "DATABASE_URL=postgresql://app:do-not-print-this@db.example.com/app\n",
+    )
+    assert findings
+    assert "do-not-print-this" not in findings[0].message
+    assert "do-not-print-this" not in findings[0].fix
