@@ -9,38 +9,68 @@ def test_cli_returns_zero_when_no_finding(tmp_path):
     source = tmp_path / "clean.py"
     source.write_text('print("hello")\n', encoding="utf-8")
 
-    assert main([str(source)]) == 0
+    assert main([str(source), "--no-history"]) == 0
 
 
 def test_cli_returns_one_for_high_finding_by_default(tmp_path):
     source = tmp_path / "app.py"
     source.write_text("app.run(debug=True)\n", encoding="utf-8")
 
-    assert main([str(source)]) == 1
+    assert main([str(source), "--no-history"]) == 1
 
 
 def test_cli_fail_on_medium_includes_medium_findings(tmp_path):
     source = tmp_path / "template.html"
     source.write_text("<p>{{ user_input | safe }}</p>\n", encoding="utf-8")
 
-    assert main([str(source), "--fail-on", "moyenne"]) == 1
+    assert main([str(source), "--fail-on", "moyenne", "--no-history"]) == 1
 
 
 def test_cli_fail_on_critical_ignores_medium_findings(tmp_path):
     source = tmp_path / "template.html"
     source.write_text("<p>{{ user_input | safe }}</p>\n", encoding="utf-8")
 
-    assert main([str(source), "--fail-on", "critique"]) == 0
+    assert main([str(source), "--fail-on", "critique", "--no-history"]) == 0
 
 
 def test_cli_json_output_is_valid(tmp_path, capsys):
     source = tmp_path / "app.py"
     source.write_text('SECRET_KEY = "example-secret-value"\n', encoding="utf-8")
 
-    exit_code = main([str(source), "--json"])
+    exit_code = main([str(source), "--json", "--no-history"])
     output = json.loads(capsys.readouterr().out)
 
     assert exit_code == 1
     assert output["tool"] == "secuscan"
     assert output["findings"][0]["rule"] == "SEC-001"
     assert output["findings"][0]["severity"] == "critique"
+
+
+def test_cli_saves_and_lists_history(tmp_path, capsys):
+    source = tmp_path / "clean.py"
+    source.write_text('print("hello")\n', encoding="utf-8")
+    history_dir = tmp_path / "history"
+
+    assert main([str(source), "--history-dir", str(history_dir)]) == 0
+    assert "ID :" in capsys.readouterr().err
+
+    assert main(["--history", "--history-dir", str(history_dir)]) == 0
+    listing = capsys.readouterr().out
+    assert "Historique SecuScan" in listing
+    assert "clean.py" in listing
+
+
+def test_cli_displays_a_saved_report(tmp_path, capsys):
+    source = tmp_path / "clean.py"
+    source.write_text('print("hello")\n', encoding="utf-8")
+    history_dir = tmp_path / "history"
+
+    main([str(source), "--history-dir", str(history_dir)])
+    saved_message = capsys.readouterr().err
+    scan_id = saved_message.split("ID : ", 1)[1].split(")", 1)[0]
+
+    assert main([
+        "--show-history", scan_id, "--history-dir", str(history_dir)
+    ]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["target"] == str(source)

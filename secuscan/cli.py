@@ -15,6 +15,7 @@ from .dependency_audit import (
 )
 from .scanner import scan_directory
 from .report import build_report
+from .history import default_history_dir, list_history, load_history, save_report
 
 SEVERITY_ORDER = ["critique", "haute", "moyenne", "faible", "info"]
 EXIT_CLEAN = 0
@@ -40,12 +41,28 @@ def _print_text(result) -> None:
     print(f"Total : {len(result.findings)} constat(s) — {summary}")
 
 
+def _print_history(history_dir: Path) -> None:
+    entries = list_history(history_dir)
+    if not entries:
+        print(f"Aucune analyse enregistrée dans : {history_dir}")
+        return
+    print(f"Historique SecuScan — {len(entries)} analyse(s)")
+    print(f"Répertoire : {history_dir}")
+    print()
+    for entry in entries:
+        print(
+            f"{entry['id']} | {entry['generated_at']} | "
+            f"{entry['risk_level']} | {entry['total_findings']} constat(s)"
+        )
+        print(f"    Cible : {entry['target']}")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="secuscan",
         description="Analyseur statique de sécurité pour applications web Python (Django / Flask).",
     )
-    parser.add_argument("path", help="Fichier ou répertoire à analyser")
+    parser.add_argument("path", nargs="?", help="Fichier ou répertoire à analyser")
     parser.add_argument("--json", action="store_true", help="Sortie JSON")
     parser.add_argument(
         "--pdf", metavar="FICHIER",
@@ -59,9 +76,43 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--fail-on", default="haute", choices=SEVERITY_ORDER,
         help="Sévérité minimale qui fait échouer le scan (défaut : haute)",
     )
+    parser.add_argument(
+        "--history", action="store_true",
+        help="Afficher l'historique des analyses enregistrées",
+    )
+    parser.add_argument(
+        "--show-history", metavar="ID",
+        help="Afficher le rapport JSON d'une analyse de l'historique",
+    )
+    parser.add_argument(
+        "--history-dir", metavar="DOSSIER", type=Path, default=default_history_dir(),
+        help="Répertoire de l'historique (défaut : ~/.secuscan/history)",
+    )
+    parser.add_argument(
+        "--no-history", action="store_true",
+        help="Ne pas enregistrer cette analyse dans l'historique",
+    )
     parser.add_argument("--version", action="version", version=f"secuscan {__version__}")
     args = parser.parse_args(argv)
 
+    if args.history and args.show_history:
+        parser.error("--history et --show-history ne peuvent pas être utilisés ensemble.")
+    if args.history or args.show_history:
+        if args.path or args.json or args.pdf or args.dependencies or args.no_history:
+            parser.error("Les commandes d'historique ne se combinent pas avec les options d'analyse.")
+        try:
+            if args.history:
+                _print_history(args.history_dir.expanduser())
+            else:
+                report = load_history(args.show_history, args.history_dir)
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+        except (OSError, ValueError) as exc:
+            print(f"Erreur d'historique : {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        return EXIT_CLEAN
+
+    if not args.path:
+        parser.error("Indiquez un fichier ou répertoire à analyser.")
     root = Path(args.path)
     if not root.exists():
         parser.error(f"Chemin introuvable : {root}")
@@ -83,6 +134,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             result.findings.extend(dependency_result.findings)
 
     payload = build_report(result, target=str(root))
+    if not args.no_history:
+        try:
+            scan_id = save_report(payload, args.history_dir)
+            print(
+                f"Analyse enregistrée dans l'historique (ID : {scan_id}).",
+                file=sys.stderr,
+            )
+        except OSError as exc:
+            print(f"Impossible d'enregistrer l'historique : {exc}", file=sys.stderr)
+            return EXIT_ERROR
+
     if args.pdf:
         try:
             from .report_pdf import export_pdf
