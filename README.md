@@ -1,73 +1,64 @@
 # SecuScan
 
 Analyseur statique de sécurité (SAST) pour les applications web **Python / Django / Flask**.
-Il lit votre code source sans l'exécuter et signale les failles courantes de l'OWASP Top 10, avec sévérité, ligne et correctif recommandé.
+Il lit votre code source sans l'exécuter et signale les failles courantes, avec sévérité, ligne et correctif recommandé.
 
 ## Ce que SecuScan détecte
 
 | Règle | Sévérité | Faille |
 |---|---|---|
-| `SQLI-001/002` | Critique / Moyenne | Injection SQL (f-string, concaténation, variable dans une requête) |
+| `SQLI-001/002` | Critique | Injection SQL (f-string, concaténation, variable dans une requête) |
 | `SEC-001` | Critique | Secret codé en dur (mot de passe, clé API, token) |
 | `CMD-001/002` | Critique / Haute | Injection de commandes (`os.system`, `shell=True`) |
 | `XSS-001/002/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, filtre `|safe`) |
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
 | `TLS-001` | Haute | Vérification TLS désactivée (`verify=False`) |
 | `CFG-001` | Haute | `debug=True` en production |
-| `EVAL-001/002` | Haute | `eval()` / `exec()` sur des données non contrôlées |
+| `EVAL-001/002` | Haute | `eval()` / `exec()` |
+| `DEP-001` | Haute | Dépendance Python avec vulnérabilité connue (via pip-audit) |
 
 ## Installation
+
+Installation de base :
 
 ```bash
 pip install -e .
 ```
 
+Pour activer l'audit des dépendances :
+
+```bash
+pip install -e ".[security]"
+```
+
 ## Utilisation
 
 ```bash
-# Analyser un projet entier
+# Analyser le code source
 secuscan ./mon-projet
 
-# Sortie JSON (pour intégration CI)
-secuscan ./mon-projet --json
+# Analyser le code et les dépendances déclarées dans requirements*.txt
+secuscan ./mon-projet --dependencies
 
-# Faire échouer la commande dès une faille de sévérité « moyenne »
-secuscan ./mon-projet --fail-on moyenne
+# Sortie JSON pour intégration CI
+secuscan ./mon-projet --dependencies --json
 
-# Démonstration sur l'application vulnérable fournie
-secuscan ./examples
+# Faire échouer la commande dès une faille de sévérité moyenne
+secuscan ./mon-projet --dependencies --fail-on moyenne
 ```
 
-Codes de sortie : `0` = aucun constat au-dessus du seuil, `1` = constats détectés (pratique pour bloquer une pipeline CI/CD).
+SecuScan recherche récursivement les fichiers `requirements*.txt` et les audite avec `pip-audit`.
+L'audit interroge les bases publiques de vulnérabilités et nécessite une connexion Internet.
+Les dépendances du projet analysé ne sont pas installées ni exécutées par SecuScan.
 
-## Exemple de sortie
+Codes de sortie : `0` = aucun constat au-dessus du seuil, `1` = constats détectés, `2` = erreur d'audit.
 
-```
-[CRITIQUE ] examples/vulnerable_app.py:10  SEC-001
-           Secret codé en dur dans la variable « SECRET_KEY ».
-           Correctif : Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).
+## Limites connues
 
-[CRITIQUE ] examples/vulnerable_app.py:19  SQLI-002
-           Requête SQL construite par concaténation : injection SQL possible.
-           Correctif : Utiliser des requêtes paramétrées au lieu de concaténer la valeur.
-
-Total : 8 constat(s) — 2 critique, 6 haute
-```
-
-## Limites connues (honnêteté oblige)
-
-- Analyse mono-fichier basée sur des motifs : SecuScan ne fait pas de suivi de flux de données complet (taint analysis) comme Semgrep ou CodeQL.
-- Les règles de sévérité « moyenne » sont volontairement prudentes : le tri humain fait partie de l'analyse.
-- Les dépendances ne sont pas analysées : utiliser `pip-audit` en complément.
-
-## Intégration CI/CD
-
-```yaml
-- name: Sécurité du code
-  run: |
-    pip install -e .
-    secuscan . --fail-on haute
-```
+- L'analyse du code repose sur des règles statiques ; elle ne réalise pas encore une analyse complète des flux de données (taint analysis).
+- Les fichiers pris en charge pour l'audit des dépendances sont actuellement les `requirements*.txt`. Les formats Poetry et Pipenv ne sont pas encore pris en charge.
+- La sévérité DEP-001 est fixée à « haute » car le format JSON standard de pip-audit ne fournit pas toujours une sévérité CVSS exploitable. L'identifiant de vulnérabilité et les versions corrigées sont affichés lorsqu'ils sont disponibles.
+- Les constats doivent être vérifiés par un humain avant toute décision de mise en production.
 
 ## Tests
 
