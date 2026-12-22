@@ -7,7 +7,7 @@ Il lit votre code source sans l'exécuter et signale les failles courantes de l'
 
 | Règle | Sévérité | Faille |
 |---|---|---|
-| `SQLI-001/002/003` | Critique / Moyenne | Injection SQL (f-string, concaténation, variable dans une requête) |
+| `SQLI-001/002` | Critique / Moyenne | Injection SQL (f-string, concaténation, variable dans une requête) |
 | `SEC-001` | Critique | Secret codé en dur (mot de passe, clé API, token) |
 | `CMD-001/002` | Critique / Haute | Injection de commandes (`os.system`, `shell=True`) |
 | `XSS-001/002/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, filtre `|safe`) |
