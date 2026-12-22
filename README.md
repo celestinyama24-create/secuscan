@@ -9,6 +9,7 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 |---|---|---|
 | `SQLI-001/002` | Critique | Injection SQL (f-string, concaténation, variable dans une requête) |
 | `SEC-001` | Critique | Secret codé en dur (mot de passe, clé API, token) |
+| `SEC-002` | Critique | Identifiants intégrés dans une URL de base de données |
 | `CMD-001/002` | Critique / Haute | Injection de commandes (`os.system`, `shell=True`) |
 | `XSS-001/002/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, filtre `|safe`) |
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
