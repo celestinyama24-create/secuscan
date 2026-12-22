@@ -41,7 +41,10 @@ class ScanResult:
 
 SQL_SINKS = {"execute", "executemany", "executescript", "raw", "extra"}
 SECRET_NAMES = re.compile(
-    r"^(password|passwd|secret|secret_key|api[_-]?key|apikey|access_token|auth_token|private[_-]?key)$",
+    r"^(password|passwd|db_password|database_password|secret|secret_key|client_secret|jwt_secret|"
+    r"api[_-]?key|apikey|access_key|aws_secret_access_key|secret_access_key|"
+    r"access_token|auth_token|refresh_token|bearer_token|private[_-]?key|"
+    r"signing_key|encryption_key|session_key)$",
     re.IGNORECASE,
 )
 
