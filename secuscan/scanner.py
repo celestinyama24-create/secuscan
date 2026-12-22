@@ -58,11 +58,9 @@ class _Visitor(ast.NodeVisitor):
     def __init__(self, filename: str, result: ScanResult) -> None:
         self.filename = filename
         self.result = result
-        # Nom de variable -> type d'assemblage SQL dynamique constaté.
         self.dynamic_sql_names: dict[str, str] = {}
         self.module_aliases: dict[str, str] = {}
         self.imported_names: dict[str, str] = {}
-        # Variables dont la valeur est une chaîne littérale de template.
         self.static_template_names: set[str] = set()
         self.unsafe_template_names: set[str] = set()
 
@@ -92,6 +90,19 @@ class _Visitor(ast.NodeVisitor):
     def _flag(self, node: ast.AST, rule: str, severity: str, message: str, fix: str) -> None:
         self.result.add(self.filename, getattr(node, "lineno", 0), rule, severity, message, fix)
 
+    def _check_secret_assignment(self, target: ast.AST, value: ast.AST, node: ast.AST) -> None:
+        name = target.id if isinstance(target, ast.Name) else (
+            target.attr if isinstance(target, ast.Attribute) else None
+        )
+        if name and SECRET_NAMES.fullmatch(name) and isinstance(value, ast.Constant):
+            secret_value = value.value
+            if isinstance(secret_value, str) and len(secret_value) >= 4 and not re.match(r"https?://", secret_value):
+                self._flag(
+                    node, "SEC-001", SEV_CRITICAL,
+                    f"Secret codé en dur dans « {name} ».",
+                    "Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).",
+                )
+
     def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
         kind = _sql_expression_kind(node.value)
         for target in node.targets:
@@ -99,7 +110,6 @@ class _Visitor(ast.NodeVisitor):
                 if kind:
                     self.dynamic_sql_names[target.id] = kind
                 else:
-                    # Ne pas conserver une ancienne affectation devenue obsolète.
                     self.dynamic_sql_names.pop(target.id, None)
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     self.static_template_names.add(target.id)
@@ -110,18 +120,13 @@ class _Visitor(ast.NodeVisitor):
                 else:
                     self.static_template_names.discard(target.id)
                     self.unsafe_template_names.discard(target.id)
+            self._check_secret_assignment(target, node.value, node)
+        self.generic_visit(node)
 
-            name = target.id if isinstance(target, ast.Name) else (
-                target.attr if isinstance(target, ast.Attribute) else None
-            )
-            if name and SECRET_NAMES.fullmatch(name) and isinstance(node.value, ast.Constant):
-                value = node.value.value
-                if isinstance(value, str) and len(value) >= 4 and not re.match(r"https?://", value):
-                    self._flag(
-                        node, "SEC-001", SEV_CRITICAL,
-                        f"Secret codé en dur dans « {name} ».",
-                        "Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).",
-                    )
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:  # noqa: N802
+        # Couvre aussi les déclarations annotées : PASSWORD: str = "secret".
+        if node.value is not None:
+            self._check_secret_assignment(node.target, node.value, node)
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
@@ -172,11 +177,9 @@ class _Visitor(ast.NodeVisitor):
         if method == "render_template_string":
             template_arg = node.args[0] if node.args else None
             is_static_template = (
-                isinstance(template_arg, ast.Constant)
-                and isinstance(template_arg.value, str)
+                isinstance(template_arg, ast.Constant) and isinstance(template_arg.value, str)
             ) or (
-                isinstance(template_arg, ast.Name)
-                and template_arg.id in self.static_template_names
+                isinstance(template_arg, ast.Name) and template_arg.id in self.static_template_names
             )
             has_safe_filter = (
                 isinstance(template_arg, ast.Constant)
@@ -192,16 +195,12 @@ class _Visitor(ast.NodeVisitor):
                     "Modèle de render_template_string() construit dynamiquement : injection de template (SSTI) possible."
                 )
                 self._flag(
-                    node, "XSS-002", SEV_HIGH,
-                    message,
+                    node, "XSS-002", SEV_HIGH, message,
                     "Utiliser render_template() avec un fichier de template statique ; ne jamais construire le modèle à partir de données non fiables ni désactiver l'échappement.",
                 )
 
         if module == "yaml" and method == "load":
-            is_safe = any(
-                kw.arg == "Loader" and "Safe" in ast.dump(kw.value)
-                for kw in node.keywords
-            )
+            is_safe = any(kw.arg == "Loader" and "Safe" in ast.dump(kw.value) for kw in node.keywords)
             if not is_safe:
                 self._flag(
                     node, "DESER-001", SEV_HIGH,
@@ -210,16 +209,15 @@ class _Visitor(ast.NodeVisitor):
                 )
 
         if module == "pickle" and method == "loads":
-                self._flag(
-                    node, "DESER-002", SEV_HIGH,
-                    "pickle.loads() sur des données non fiables : exécution de code possible.",
-                    "Préférer JSON pour les données entrantes ; réserver pickle aux données de confiance.",
-                )
+            self._flag(
+                node, "DESER-002", SEV_HIGH,
+                "pickle.loads() sur des données non fiables : exécution de code possible.",
+                "Préférer JSON pour les données entrantes ; réserver pickle aux données de confiance.",
+            )
 
         for kw in node.keywords:
             if (
-                kw.arg
-                and SECRET_NAMES.fullmatch(kw.arg)
+                kw.arg and SECRET_NAMES.fullmatch(kw.arg)
                 and isinstance(kw.value, ast.Constant)
                 and isinstance(kw.value.value, str)
                 and len(kw.value.value) >= 4
@@ -288,11 +286,7 @@ def scan_directory(root: Path) -> ScanResult:
     if not root.exists():
         return result
 
-    if root.is_file():
-        paths = [root]
-    else:
-        paths = sorted(root.rglob("*"))
-
+    paths = [root] if root.is_file() else sorted(root.rglob("*"))
     for path in paths:
         if not path.is_file():
             continue
