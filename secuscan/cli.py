@@ -1,5 +1,4 @@
 """Interface en ligne de commande de SecuScan."""
-
 from __future__ import annotations
 
 import argparse
@@ -19,13 +18,16 @@ def _print_text(result) -> None:
     if not result.findings:
         print("Aucun constat. Aucune faille connue détectée.")
         return
-    for f in result.findings:
-        print(f"[{f.severity.upper():8}] {f.file}:{f.line}  {f.rule}")
-        print(f"           {f.message}")
-        print(f"           Correctif : {f.fix}")
+    for finding in result.findings:
+        print(f"[{finding.severity.upper():8}] {finding.file}:{finding.line}  {finding.rule}")
+        print(f"           {finding.message}")
+        print(f"           Correctif : {finding.fix}")
         print()
     counts = result.counts_by_severity
-    summary = ", ".join(f"{counts.get(s, 0)} {s}" for s in SEVERITY_ORDER if counts.get(s))
+    summary = ", ".join(
+        f"{counts.get(severity, 0)} {severity}"
+        for severity in SEVERITY_ORDER if counts.get(severity)
+    )
     print(f"Total : {len(result.findings)} constat(s) — {summary}")
 
 
@@ -36,16 +38,20 @@ def main(argv: list | None = None) -> int:
     )
     parser.add_argument("path", help="Fichier ou répertoire à analyser")
     parser.add_argument("--json", action="store_true", help="Sortie JSON")
-    parser.add_argument("--fail-on", default="haute", choices=SEVERITY_ORDER,
-                        help="Sévérité minimale qui fait échouer le scan (défaut : haute)")
+    parser.add_argument(
+        "--fail-on", default="haute", choices=SEVERITY_ORDER,
+        help="Sévérité minimale qui fait échouer le scan (défaut : haute)",
+    )
     parser.add_argument("--version", action="version", version=f"secuscan {__version__}")
     args = parser.parse_args(argv)
 
     root = Path(args.path)
     if not root.exists():
         parser.error(f"Chemin introuvable : {root}")
+    if not root.is_file() and not root.is_dir():
+        parser.error(f"Chemin non pris en charge : {root}")
 
-    result = scan_directory(root if root.is_dir() else root.parent)
+    result = scan_directory(root)
 
     if args.json:
         payload = {
@@ -53,10 +59,14 @@ def main(argv: list | None = None) -> int:
             "version": __version__,
             "findings": [
                 {
-                    "file": f.file, "line": f.line, "rule": f.rule,
-                    "severity": f.severity, "message": f.message, "fix": f.fix,
+                    "file": finding.file,
+                    "line": finding.line,
+                    "rule": finding.rule,
+                    "severity": finding.severity,
+                    "message": finding.message,
+                    "fix": finding.fix,
                 }
-                for f in result.findings
+                for finding in result.findings
             ],
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -65,7 +75,8 @@ def main(argv: list | None = None) -> int:
 
     threshold = SEVERITY_ORDER.index(args.fail_on)
     should_fail = any(
-        f.severity in SEVERITY_ORDER[: threshold + 1] for f in result.findings
+        finding.severity in SEVERITY_ORDER[:threshold + 1]
+        for finding in result.findings
     )
     return EXIT_FINDINGS if should_fail else EXIT_CLEAN
 
