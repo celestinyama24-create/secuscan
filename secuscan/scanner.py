@@ -103,6 +103,26 @@ class _Visitor(ast.NodeVisitor):
                     "Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).",
                 )
 
+    def _check_secret_mapping_entry(self, key: ast.AST, value: ast.AST, node: ast.AST) -> None:
+        if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
+            return
+        name = key.value
+        if not SECRET_NAMES.fullmatch(name) or not isinstance(value, ast.Constant):
+            return
+        secret_value = value.value
+        if isinstance(secret_value, str) and len(secret_value) >= 4 and not re.match(r"https?://", secret_value):
+            self._flag(
+                node, "SEC-001", SEV_CRITICAL,
+                f"Secret codé en dur dans la clé de dictionnaire « {name} ».",
+                "Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).",
+            )
+
+    def visit_Dict(self, node: ast.Dict) -> None:  # noqa: N802
+        for key, value in zip(node.keys, node.values):
+            if key is not None:
+                self._check_secret_mapping_entry(key, value, node)
+        self.generic_visit(node)
+
     def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
         kind = _sql_expression_kind(node.value)
         for target in node.targets:
