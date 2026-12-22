@@ -184,6 +184,19 @@ class _Visitor(ast.NodeVisitor):
                 )
 
         for kw in node.keywords:
+            if (
+                kw.arg
+                and SECRET_NAMES.fullmatch(kw.arg)
+                and isinstance(kw.value, ast.Constant)
+                and isinstance(kw.value.value, str)
+                and len(kw.value.value) >= 4
+                and not re.match(r"https?://", kw.value.value)
+            ):
+                self._flag(
+                    node, "SEC-001", SEV_CRITICAL,
+                    f"Secret codé en dur dans l'argument « {kw.arg} ».",
+                    "Déplacer le secret dans une variable d'environnement.",
+                )
             if kw.arg == "verify" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
                 self._flag(
                     node, "TLS-001", SEV_HIGH,
