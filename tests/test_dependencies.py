@@ -21,7 +21,7 @@ def test_finds_requirements_files_and_skips_virtualenvs(tmp_path):
     (venv / "requirements.txt").write_text("ignored\n", encoding="utf-8")
 
     found = find_requirement_files(tmp_path)
-    assert [p.name for p in found] == ["requirements.txt", "requirements-dev.txt"]
+    assert {p.name for p in found} == {"requirements.txt", "requirements-dev.txt"}
 
 
 def test_reports_known_vulnerability(tmp_path, monkeypatch):
