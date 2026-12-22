@@ -76,6 +76,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--fail-on", default="haute", choices=SEVERITY_ORDER,
         help="Sévérité minimale qui fait échouer le scan (défaut : haute)",
     )
+    parser.add_argument("--web", action="store_true", help="Lancer le tableau de bord web local")
+    parser.add_argument("--port", type=int, default=5000, help="Port du tableau de bord (défaut : 5000)")
     parser.add_argument(
         "--history", action="store_true",
         help="Afficher l'historique des analyses enregistrées",
@@ -94,6 +96,25 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument("--version", action="version", version=f"secuscan {__version__}")
     args = parser.parse_args(argv)
+
+    if not 1 <= args.port <= 65535:
+        parser.error("--port doit être compris entre 1 et 65535.")
+    if args.web:
+        if (args.path or args.json or args.pdf or args.dependencies or args.history
+                or args.show_history or args.no_history):
+            parser.error("--web ne se combine pas avec les options d'analyse ou d'historique.")
+        try:
+            from .web import run_web_server
+            run_web_server(args.history_dir, port=args.port)
+        except ImportError:
+            print(
+                'Tableau de bord indisponible. Installez SecuScan avec : pip install -e ".[web]"',
+                file=sys.stderr,
+            )
+            return EXIT_ERROR
+        return EXIT_CLEAN
+    if args.port != 5000:
+        parser.error("--port ne peut être utilisé qu'avec --web.")
 
     if args.history and args.show_history:
         parser.error("--history et --show-history ne peuvent pas être utilisés ensemble.")
