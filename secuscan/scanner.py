@@ -40,6 +40,17 @@ class ScanResult:
 
 
 SQL_SINKS = {"execute", "executemany", "executescript", "raw", "extra"}
+DATABASE_URL_CREDENTIALS = re.compile(
+    r"(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|redis|rediss)"
+    r"(?:\\+[a-z0-9_.-]+)?://[^/@:\\s]+:[^/@\\s]+@"
+)
+
+
+def _has_database_url_credentials(value: str) -> bool:
+    """Repère les identifiants intégrés à une URL de base de données connue."""
+    return DATABASE_URL_CREDENTIALS.search(value) is not None
+
+
 SECRET_NAMES = re.compile(
     r"^(password|passwd|db_password|database_password|secret|secret_key|client_secret|jwt_secret|"
     r"api[_-]?key|apikey|access_key|aws_secret_access_key|secret_access_key|"
@@ -119,6 +130,15 @@ class _Visitor(ast.NodeVisitor):
                 f"Secret codé en dur dans la clé de dictionnaire « {name} ».",
                 "Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).",
             )
+
+    def visit_Constant(self, node: ast.Constant) -> None:  # noqa: N802
+        if isinstance(node.value, str) and _has_database_url_credentials(node.value):
+            self._flag(
+                node, "SEC-002", SEV_CRITICAL,
+                "Identifiants intégrés en clair dans une URL de base de données.",
+                "Retirer les identifiants de l'URL codée en dur et les charger depuis une variable d'environnement ou un gestionnaire de secrets.",
+            )
+        self.generic_visit(node)
 
     def visit_Dict(self, node: ast.Dict) -> None:  # noqa: N802
         for key, value in zip(node.keys, node.values):
@@ -347,6 +367,12 @@ def scan_config_file(path: Path, result: ScanResult) -> None:
         if is_json:
             for match in json_pair.finditer(line):
                 key = match.group("key")
+                if _has_database_url_credentials(match.group("value")):
+                    result.add(
+                        str(path), line_number, "SEC-002", SEV_CRITICAL,
+                        "Identifiants intégrés en clair dans une URL de base de données.",
+                        "Retirer les identifiants de l'URL codée en dur et les charger depuis une variable d'environnement ou un gestionnaire de secrets.",
+                    )
                 if SECRET_NAMES.fullmatch(key) and _config_secret_value(match.group("value")) is not None:
                     result.add(
                         str(path), line_number, "SEC-001", SEV_CRITICAL,
@@ -361,6 +387,12 @@ def scan_config_file(path: Path, result: ScanResult) -> None:
         separator = match.group("separator")
         if (is_env and separator != "=") or (not is_env and separator != ":"):
             continue
+        if _has_database_url_credentials(match.group("value")):
+            result.add(
+                str(path), line_number, "SEC-002", SEV_CRITICAL,
+                "Identifiants intégrés en clair dans une URL de base de données.",
+                "Retirer les identifiants de l'URL codée en dur et les charger depuis une variable d'environnement ou un gestionnaire de secrets.",
+            )
         if not SECRET_NAMES.fullmatch(key):
             continue
         if _config_secret_value(match.group("value")) is None:
