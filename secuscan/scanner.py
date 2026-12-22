@@ -64,6 +64,7 @@ class _Visitor(ast.NodeVisitor):
         self.imported_names: dict[str, str] = {}
         # Variables dont la valeur est une chaîne littérale de template.
         self.static_template_names: set[str] = set()
+        self.unsafe_template_names: set[str] = set()
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -102,8 +103,13 @@ class _Visitor(ast.NodeVisitor):
                     self.dynamic_sql_names.pop(target.id, None)
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     self.static_template_names.add(target.id)
+                    if re.search(r"\|\s*safe\b", node.value.value):
+                        self.unsafe_template_names.add(target.id)
+                    else:
+                        self.unsafe_template_names.discard(target.id)
                 else:
                     self.static_template_names.discard(target.id)
+                    self.unsafe_template_names.discard(target.id)
 
             name = target.id if isinstance(target, ast.Name) else (
                 target.attr if isinstance(target, ast.Attribute) else None
@@ -172,11 +178,23 @@ class _Visitor(ast.NodeVisitor):
                 isinstance(template_arg, ast.Name)
                 and template_arg.id in self.static_template_names
             )
-            if not is_static_template:
+            has_safe_filter = (
+                isinstance(template_arg, ast.Constant)
+                and isinstance(template_arg.value, str)
+                and re.search(r"\|\s*safe\b", template_arg.value) is not None
+            )
+            if isinstance(template_arg, ast.Name) and template_arg.id in self.static_template_names:
+                has_safe_filter = template_arg.id in self.unsafe_template_names
+            if not is_static_template or has_safe_filter:
+                message = (
+                    "Filtre |safe dans un modèle : contenu potentiellement non échappé (XSS)."
+                    if has_safe_filter else
+                    "Modèle de render_template_string() construit dynamiquement : injection de template (SSTI) possible."
+                )
                 self._flag(
                     node, "XSS-002", SEV_HIGH,
-                    "Modèle de render_template_string() construit dynamiquement : injection de template (SSTI) possible.",
-                    "Utiliser render_template() avec un fichier de template statique ; ne jamais construire le modèle à partir de données non fiables.",
+                    message,
+                    "Utiliser render_template() avec un fichier de template statique ; ne jamais construire le modèle à partir de données non fiables ni désactiver l'échappement.",
                 )
 
         if module == "yaml" and method == "load":
