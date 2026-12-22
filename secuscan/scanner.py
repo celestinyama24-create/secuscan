@@ -334,24 +334,33 @@ def scan_config_file(path: Path, result: ScanResult) -> None:
         content = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
+    is_env = path.name.startswith(".env") or path.suffix.lower() == ".env"
+    is_json = path.suffix.lower() == ".json"
+    json_pair = re.compile(r'"(?P<key>[^"\\]+)"\s*:\s*(?P<value>"(?:\\.|[^"\\])*")')
     for line_number, line in enumerate(content.splitlines(), start=1):
         stripped = line.lstrip()
         if not stripped or stripped.startswith(("#", "//")):
+            continue
+        if is_json:
+            for match in json_pair.finditer(line):
+                key = match.group("key")
+                if SECRET_NAMES.fullmatch(key) and _config_secret_value(match.group("value")) is not None:
+                    result.add(
+                        str(path), line_number, "SEC-001", SEV_CRITICAL,
+                        f"Secret potentiellement codé en dur dans le fichier de configuration (« {key} »).",
+                        "Remplacer cette valeur par une variable d'environnement ou un gestionnaire de secrets.",
+                    )
             continue
         match = CONFIG_SECRET_LINE.match(line)
         if not match:
             continue
         key = match.group("key").strip("\"'")
         separator = match.group("separator")
-        if path.name.startswith(".env") or path.suffix.lower() == ".env":
-            if separator != "=":
-                continue
-        elif separator != ":":
+        if (is_env and separator != "=") or (not is_env and separator != ":"):
             continue
         if not SECRET_NAMES.fullmatch(key):
             continue
-        secret = _config_secret_value(match.group("value"))
-        if secret is None:
+        if _config_secret_value(match.group("value")) is None:
             continue
         result.add(
             str(path), line_number, "SEC-001", SEV_CRITICAL,
