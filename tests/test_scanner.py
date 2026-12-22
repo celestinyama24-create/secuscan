@@ -102,45 +102,45 @@ def test_does_not_flag_parameterized_sql(tmp_path):
 # Tests de non-régression : distinguer les fonctions selon leur module et contexte.
 
 def test_does_not_confuse_json_load_with_yaml_load(tmp_path):
-    findings = _scan(tmp_path, "import json\\njson.load(stream)\\n")
+    findings = _scan(tmp_path, "import json\njson.load(stream)\n")
     assert "DESER-001" not in findings
 
 
 def test_does_not_confuse_platform_system_with_os_system(tmp_path):
-    findings = _scan(tmp_path, "import platform\\nplatform.system()\\n")
+    findings = _scan(tmp_path, "import platform\nplatform.system()\n")
     assert "CMD-001" not in findings
 
 
 def test_does_not_confuse_model_eval_with_builtin_eval(tmp_path):
-    findings = _scan(tmp_path, "model.eval()\\n")
+    findings = _scan(tmp_path, "model.eval()\n")
     assert "EVAL-001" not in findings
 
 
 def test_does_not_flag_tokenizer_or_token_url_as_secret(tmp_path):
-    findings = _scan(tmp_path, 'tokenizer = "bert"\\nTOKEN_URL = "https://example.com/token"\\n')
+    findings = _scan(tmp_path, 'tokenizer = "bert"\nTOKEN_URL = "https://example.com/token"\n')
     assert "SEC-001" not in findings
 
 
 def test_detects_subprocess_popen_shell_true(tmp_path):
-    findings = _scan(tmp_path, "import subprocess\\nsubprocess.Popen(cmd, shell=True)\\n")
+    findings = _scan(tmp_path, "import subprocess\nsubprocess.Popen(cmd, shell=True)\n")
     assert "CMD-002" in findings
 
 
 def test_detects_subprocess_check_output_shell_true(tmp_path):
-    findings = _scan(tmp_path, "import subprocess\\nsubprocess.check_output(cmd, shell=True)\\n")
+    findings = _scan(tmp_path, "import subprocess\nsubprocess.check_output(cmd, shell=True)\n")
     assert "CMD-002" in findings
 
 
 def test_detects_password_attribute_assignment(tmp_path):
-    findings = _scan(tmp_path, 'self.password = "hardcoded-secret"\\n')
+    findings = _scan(tmp_path, 'self.password = "hardcoded-secret"\n')
     assert "SEC-001" in findings
 
 
 def test_detects_password_keyword_argument(tmp_path):
-    findings = _scan(tmp_path, 'connect(password="hardcoded-secret")\\n')
+    findings = _scan(tmp_path, 'connect(password="hardcoded-secret")\n')
     assert "SEC-001" in findings
 
 
 def test_does_not_flag_yaml_safe_load(tmp_path):
-    findings = _scan(tmp_path, "import yaml\\nyaml.safe_load(stream)\\n")
+    findings = _scan(tmp_path, "import yaml\nyaml.safe_load(stream)\n")
     assert "DESER-001" not in findings
