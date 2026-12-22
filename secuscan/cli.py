@@ -14,6 +14,7 @@ from .dependency_audit import (
     scan_dependencies,
 )
 from .scanner import scan_directory
+from .report import build_report
 
 SEVERITY_ORDER = ["critique", "haute", "moyenne", "faible", "info"]
 EXIT_CLEAN = 0
@@ -78,21 +79,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             result.findings.extend(dependency_result.findings)
 
     if args.json:
-        payload = {
-            "tool": "secuscan",
-            "version": __version__,
-            "findings": [
-                {
-                    "file": finding.file,
-                    "line": finding.line,
-                    "rule": finding.rule,
-                    "severity": finding.severity,
-                    "message": finding.message,
-                    "fix": finding.fix,
-                }
-                for finding in result.findings
-            ],
-        }
+        payload = build_report(result, target=str(root))
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         _print_text(result)
