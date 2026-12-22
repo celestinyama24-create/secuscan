@@ -110,4 +110,4 @@ pytest
 
 ## Licence
 
-MIT
+SecuScan est un logiciel propriétaire. **Tous droits réservés.** Aucune autorisation de copier, modifier, redistribuer ou exploiter le logiciel, notamment à des fins commerciales, n'est accordée sans autorisation écrite préalable du titulaire des droits. Consultez le fichier `LICENSE` à la racine du dépôt.
