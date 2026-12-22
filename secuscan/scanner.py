@@ -62,6 +62,8 @@ class _Visitor(ast.NodeVisitor):
         self.dynamic_sql_names: dict[str, str] = {}
         self.module_aliases: dict[str, str] = {}
         self.imported_names: dict[str, str] = {}
+        # Variables dont la valeur est une chaîne littérale de template.
+        self.static_template_names: set[str] = set()
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -98,6 +100,10 @@ class _Visitor(ast.NodeVisitor):
                 else:
                     # Ne pas conserver une ancienne affectation devenue obsolète.
                     self.dynamic_sql_names.pop(target.id, None)
+                if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                    self.static_template_names.add(target.id)
+                else:
+                    self.static_template_names.discard(target.id)
 
             name = target.id if isinstance(target, ast.Name) else (
                 target.attr if isinstance(target, ast.Attribute) else None
@@ -158,11 +164,20 @@ class _Visitor(ast.NodeVisitor):
             )
 
         if method == "render_template_string":
-            self._flag(
-                node, "XSS-002", SEV_HIGH,
-                "render_template_string() avec un modèle dynamique : XSS possible.",
-                "Utiliser render_template() avec un fichier de template statique.",
+            template_arg = node.args[0] if node.args else None
+            is_static_template = (
+                isinstance(template_arg, ast.Constant)
+                and isinstance(template_arg.value, str)
+            ) or (
+                isinstance(template_arg, ast.Name)
+                and template_arg.id in self.static_template_names
             )
+            if not is_static_template:
+                self._flag(
+                    node, "XSS-002", SEV_HIGH,
+                    "Modèle de render_template_string() construit dynamiquement : injection de template (SSTI) possible.",
+                    "Utiliser render_template() avec un fichier de template statique ; ne jamais construire le modèle à partir de données non fiables.",
+                )
 
         if module == "yaml" and method == "load":
             is_safe = any(
