@@ -14,14 +14,7 @@ from .scanner import (
     SEV_MEDIUM,
     ScanResult,
 )
-
-SEVERITY_ORDER = [
-    SEV_CRITICAL,
-    SEV_HIGH,
-    SEV_MEDIUM,
-    SEV_LOW,
-    SEV_INFO,
-]
+from .severity import SEVERITY_ORDER
 
 
 def build_report(result: ScanResult, target: str = "") -> Dict[str, Any]:
