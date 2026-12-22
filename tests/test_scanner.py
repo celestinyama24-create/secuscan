@@ -192,7 +192,7 @@ def test_flags_safe_filter_inside_static_render_template_string(tmp_path):
 def test_detects_database_credentials_in_python_url_literal(tmp_path):
     findings = _scan(
         tmp_path,
-        'DATABASE_URL = "postgresql://app:hardcoded-db-pass@localhost/app"\\n',
+        'DATABASE_URL = "postgresql://app:hardcoded-db-pass@localhost/app"\n',
     )
     assert "SEC-002" in findings
 
@@ -200,7 +200,7 @@ def test_detects_database_credentials_in_python_url_literal(tmp_path):
 def test_detects_mysql_jdbc_url_credentials(tmp_path):
     findings = _scan(
         tmp_path,
-        'JDBC_URL = "jdbc:mysql://app:hardcoded-db-pass@localhost/app"\\n',
+        'JDBC_URL = "jdbc:mysql://app:hardcoded-db-pass@localhost/app"\n',
     )
     assert "SEC-002" in findings
 
@@ -208,7 +208,7 @@ def test_detects_mysql_jdbc_url_credentials(tmp_path):
 def test_does_not_flag_database_url_without_credentials(tmp_path):
     findings = _scan(
         tmp_path,
-        'DATABASE_URL = "postgresql://localhost/app"\\n'
-        'API_URL = "https://example.com/api"\\n',
+        'DATABASE_URL = "postgresql://localhost/app"\n'
+        'API_URL = "https://example.com/api"\n',
     )
     assert "SEC-002" not in findings
