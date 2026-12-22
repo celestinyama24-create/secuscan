@@ -12,6 +12,9 @@ license = { text = "MIT" }
 authors = [{ name = "Célestin Yama" }]
 keywords = ["securite", "sast", "django", "flask", "owasp"]
 
+[project.optional-dependencies]
+security = ["pip-audit>=2.7"]
+
 [project.scripts]
 secuscan = "secuscan.cli:main"
 
