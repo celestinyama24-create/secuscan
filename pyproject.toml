@@ -14,6 +14,7 @@ keywords = ["securite", "sast", "django", "flask", "owasp"]
 
 [project.optional-dependencies]
 security = ["pip-audit>=2.7"]
+pdf = ["reportlab>=4.0"]
 
 [project.scripts]
 secuscan = "secuscan.cli:main"

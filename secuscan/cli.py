@@ -48,6 +48,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("path", help="Fichier ou répertoire à analyser")
     parser.add_argument("--json", action="store_true", help="Sortie JSON")
     parser.add_argument(
+        "--pdf", metavar="FICHIER",
+        help="Enregistrer aussi le rapport au format PDF (nécessite secuscan[pdf])",
+    )
+    parser.add_argument(
         "--dependencies", action="store_true",
         help="Auditer aussi les fichiers requirements*.txt avec pip-audit",
     )
@@ -78,10 +82,26 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return EXIT_ERROR
             result.findings.extend(dependency_result.findings)
 
+    payload = build_report(result, target=str(root))
+    if args.pdf:
+        try:
+            from .report_pdf import export_pdf
+            pdf_path = export_pdf(payload, args.pdf)
+        except ImportError:
+            print(
+                'Export PDF indisponible. Installez SecuScan avec : pip install -e ".[pdf]"',
+                file=sys.stderr,
+            )
+            return EXIT_ERROR
+        except OSError as exc:
+            print(f"Erreur lors de la création du PDF : {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        message = f"Rapport PDF enregistré : {pdf_path}"
+        print(message, file=sys.stderr if args.json else sys.stdout)
+
     if args.json:
-        payload = build_report(result, target=str(root))
         print(json.dumps(payload, ensure_ascii=False, indent=2))
-    else:
+    elif not args.pdf:
         _print_text(result)
 
     threshold = SEVERITY_ORDER.index(args.fail_on)
