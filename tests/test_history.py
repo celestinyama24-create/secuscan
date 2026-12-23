@@ -62,3 +62,47 @@ def test_default_history_and_reports_are_private(tmp_path, monkeypatch):
     assert stat.S_IMODE(history_dir.stat().st_mode) == 0o700
     report_path = history_dir / f"{scan_id}.json"
     assert stat.S_IMODE(report_path.stat().st_mode) == 0o600
+
+
+
+def test_history_ignores_foreign_and_malformed_reports(tmp_path):
+    (tmp_path / "foreign.json").write_text(
+        json.dumps({"tool": "other-tool", "summary": {}, "findings": []}),
+        encoding="utf-8",
+    )
+    (tmp_path / "bad-summary.json").write_text(
+        json.dumps({
+            "tool": "secuscan", "summary": [], "findings": [],
+        }),
+        encoding="utf-8",
+    )
+    (tmp_path / "bad-findings.json").write_text(
+        json.dumps({
+            "tool": "secuscan",
+            "summary": {"total_findings": 1, "risk_level": "haute"},
+            "findings": ["not-a-finding"],
+        }),
+        encoding="utf-8",
+    )
+    valid_id = save_report(sample_report("valid-project"), tmp_path)
+
+    entries = list_history(tmp_path)
+    assert [entry["id"] for entry in entries] == [valid_id]
+
+
+@pytest.mark.parametrize("summary,findings", [
+    ([], []),
+    ({"total_findings": -1, "risk_level": "critique"}, []),
+    ({"total_findings": True, "risk_level": "critique"}, []),
+    ({"total_findings": 1, "risk_level": "critique"}, ["invalid"]),
+])
+def test_load_history_rejects_malformed_report_structure(tmp_path, summary, findings):
+    report = {
+        "tool": "secuscan",
+        "summary": summary,
+        "findings": findings,
+    }
+    (tmp_path / "malformed.json").write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="rapport SecuScan valide"):
+        load_history("malformed", tmp_path)
