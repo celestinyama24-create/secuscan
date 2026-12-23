@@ -53,6 +53,8 @@ def _validate_report(report: Any, scan_id: str) -> Dict[str, Any]:
     findings = report.get("findings")
     total_findings = summary.get("total_findings") if isinstance(summary, dict) else None
     risk_level = summary.get("risk_level") if isinstance(summary, dict) else None
+    target = report.get("target", "")
+    generated_at = report.get("generated_at", "")
     if (
         not isinstance(summary, dict)
         or not isinstance(findings, list)
@@ -61,6 +63,8 @@ def _validate_report(report: Any, scan_id: str) -> Dict[str, Any]:
         or not isinstance(total_findings, int)
         or total_findings < 0
         or not isinstance(risk_level, str)
+        or not isinstance(target, str)
+        or not isinstance(generated_at, str)
     ):
         raise ValueError(message)
     return report
