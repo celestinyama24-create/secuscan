@@ -25,7 +25,7 @@ def test_cli_returns_one_for_high_finding_by_default(tmp_path):
 
 def test_cli_does_not_fail_for_medium_finding_by_default(tmp_path):
     source = tmp_path / "app.py"
-    source.write_text("app.run(debug=True)\\n", encoding="utf-8")
+    source.write_text("app.run(debug=True)\n", encoding="utf-8")
 
     assert main([str(source), "--no-history"]) == 0
 
