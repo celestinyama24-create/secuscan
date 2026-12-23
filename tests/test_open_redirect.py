@@ -1,0 +1,48 @@
+from pathlib import Path
+
+from secuscan.scanner import scan_directory
+
+
+def _rules(tmp_path: Path, source: str) -> set[str]:
+    (tmp_path / "views.py").write_text(source, encoding="utf-8")
+    result = scan_directory(tmp_path)
+    return {finding.rule for finding in result.findings}
+
+
+def test_detects_open_redirect_from_flask_request_parameter(tmp_path):
+    source = (
+        "from flask import request, redirect\n"
+        "def login():\n"
+        "    return redirect(request.args.get('next'))\n"
+    )
+    assert "REDIR-001" in _rules(tmp_path, source)
+
+
+def test_detects_open_redirect_through_intermediate_variable(tmp_path):
+    source = (
+        "from django.shortcuts import redirect\n"
+        "def login(request):\n"
+        "    destination = request.GET.get('return_to')\n"
+        "    return redirect(destination)\n"
+    )
+    assert "REDIR-001" in _rules(tmp_path, source)
+
+
+def test_detects_aliased_redirect_import(tmp_path):
+    source = (
+        "from flask import request, redirect as go\n"
+        "def login():\n"
+        "    target = request.args.get('url')\n"
+        "    return go(target)\n"
+    )
+    assert "REDIR-001" in _rules(tmp_path, source)
+
+
+def test_does_not_flag_constant_internal_redirect(tmp_path):
+    source = "from flask import redirect\nredirect('/dashboard')\n"
+    assert "REDIR-001" not in _rules(tmp_path, source)
+
+
+def test_does_not_flag_unrelated_redirect_method(tmp_path):
+    source = "response.redirect('/dashboard')\n"
+    assert "REDIR-001" not in _rules(tmp_path, source)

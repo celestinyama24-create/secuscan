@@ -15,6 +15,7 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
 | `SSRF-001` | Haute | URL issue d'une requête transmise directement à `requests` ou `httpx` |
+| `REDIR-001` | Moyenne | Redirection Flask/Django dont la destination provient d'une donnée de requête |
 | `XXE-001` | Haute | Activation explicite des entités XML externes dans un parseur SAX |
 | `CSRF-001` | Moyenne | Vue Django décorée avec `csrf_exempt` (à vérifier selon les protections alternatives) |
 | `COOKIE-001` | Moyenne | Cookie de session/authentification sans attributs `Secure` et/ou `HttpOnly` explicites |
@@ -113,6 +114,7 @@ L'identifiant de chaque analyse est affiché après le scan. L'historique conser
 - La règle SSRF couvre les appels directs usuels à `requests` et `httpx` avec des URL issues de paramètres de requête suivis localement ; elle ne prouve pas qu'une validation d'hôte ou de redirection est absente dans tout le programme.
 - La règle XXE cible l'activation explicite des entités externes SAX ; elle ne couvre pas tous les parseurs XML ni toutes les configurations possibles.
 - `CSRF-001` signale l'exemption `csrf_exempt` mais ne sait pas vérifier si une authentification par jeton ou une autre protection appropriée est appliquée.
+- `REDIR-001` suit les destinations provenant des paramètres de requête vers `redirect()` de Flask ou Django ; il ne valide pas toutes les méthodes de construction d'URL ni les contrôles de redirection externes.
 - `COOKIE-001` cible les noms de cookies qui semblent liés à une session ou à une authentification ; le contexte complet du navigateur et du déploiement doit être vérifié.
 
 ## Tests
