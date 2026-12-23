@@ -606,6 +606,79 @@ def scan_config_file(path: Path, result: ScanResult) -> None:
         )
 
 
+def _flask_upload_size_limit_status(path: Path) -> tuple[bool, int | None]:
+    """Retourne si le fichier contient un upload Flask et une limite applicative."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"), filename=str(path))
+    except (SyntaxError, UnicodeError, OSError):
+        return False, None
+
+    has_upload = any(
+        isinstance(node, ast.Attribute)
+        and node.attr == "files"
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "request"
+        for node in ast.walk(tree)
+    )
+    if not has_upload:
+        return False, None
+
+    def is_disabled(value: ast.AST | None) -> bool:
+        return isinstance(value, ast.Constant) and (
+            value.value is None
+            or (isinstance(value.value, (int, float)) and not isinstance(value.value, bool) and value.value <= 0)
+        )
+
+    limit_declared = False
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            value = node.value
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                is_named_setting = isinstance(target, ast.Name) and target.id == "MAX_CONTENT_LENGTH"
+                is_config_key = (
+                    isinstance(target, ast.Subscript)
+                    and isinstance(target.value, ast.Attribute)
+                    and target.value.attr == "config"
+                    and isinstance(target.slice, ast.Constant)
+                    and target.slice.value == "MAX_CONTENT_LENGTH"
+                )
+                is_attribute_setting = isinstance(target, ast.Attribute) and target.attr == "MAX_CONTENT_LENGTH"
+                if is_named_setting or is_config_key or is_attribute_setting:
+                    if not is_disabled(value):
+                        limit_declared = True
+        elif isinstance(node, ast.Call):
+            func = node.func
+            is_config_update = (
+                isinstance(func, ast.Attribute)
+                and func.attr == "update"
+                and isinstance(func.value, ast.Attribute)
+                and func.value.attr == "config"
+            )
+            if is_config_update:
+                for keyword in node.keywords:
+                    if keyword.arg == "MAX_CONTENT_LENGTH" and not is_disabled(keyword.value):
+                        limit_declared = True
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values):
+                if (
+                    isinstance(key, ast.Constant)
+                    and key.value == "MAX_CONTENT_LENGTH"
+                    and not is_disabled(value)
+                ):
+                    limit_declared = True
+
+    upload_nodes = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and node.attr == "files"
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "request"
+    ]
+    first_line = min((getattr(node, "lineno", 1) for node in upload_nodes), default=1)
+    return limit_declared, first_line
+
+
 def scan_directory(root: Path) -> ScanResult:
     """Analyse un fichier unique ou récursivement un répertoire."""
     result = ScanResult()
@@ -614,6 +687,7 @@ def scan_directory(root: Path) -> ScanResult:
         return result
 
     paths = [root] if root.is_file() else sorted(root.rglob("*"))
+    python_paths = []
     for path in paths:
         if not path.is_file():
             continue
@@ -621,6 +695,7 @@ def scan_directory(root: Path) -> ScanResult:
         if parts.intersection({".git", "node_modules", "venv", ".venv", "__pycache__"}):
             continue
         if path.suffix.lower() == ".py":
+            python_paths.append(path)
             scan_python_file(path, result)
         elif path.suffix.lower() == ".html":
             scan_template_file(path, result)
@@ -629,4 +704,23 @@ def scan_directory(root: Path) -> ScanResult:
             or path.suffix.lower() in {".env", ".yaml", ".yml", ".json"}
         ):
             scan_config_file(path, result)
+
+    # Une limite Flask peut être définie dans un autre module du projet.
+    # On vérifie donc l'ensemble des fichiers Python analysés avant de signaler.
+    upload_location = None
+    has_size_limit = False
+    for python_path in python_paths:
+        limit_declared, upload_line = _flask_upload_size_limit_status(python_path)
+        if upload_line is not None and upload_location is None:
+            upload_location = (python_path, upload_line)
+        if limit_declared:
+            has_size_limit = True
+
+    if upload_location is not None and not has_size_limit:
+        upload_path, upload_line = upload_location
+        result.add(
+            str(upload_path), upload_line, "UPLOAD-003", SEV_INFO,
+            "Aucune limite Flask MAX_CONTENT_LENGTH active n'a été repérée dans les fichiers Python analysés pour ce téléversement.",
+            "Définir une limite positive avec app.config['MAX_CONTENT_LENGTH'] (par exemple en octets) et appliquer également une limite au niveau du serveur ou du proxy. Une protection externe peut déjà exister ; vérifiez la configuration complète du déploiement.",
+        )
     return result
