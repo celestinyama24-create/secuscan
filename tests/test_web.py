@@ -76,7 +76,9 @@ def test_dashboard_detail_uses_report_language_and_allows_override(tmp_path):
     client = create_app(tmp_path).test_client()
 
     french = client.get(f"/scan/{scan_id}")
-    assert "Détail de l'analyse" in french.get_data(as_text=True)
+    french_page = french.get_data(as_text=True)
+    assert 'lang="fr"' in french_page
+    assert "Emplacement" in french_page
 
     english = client.get(f"/scan/{scan_id}?lang=en")
     page = english.get_data(as_text=True)
