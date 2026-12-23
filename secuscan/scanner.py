@@ -102,6 +102,16 @@ class _Visitor(ast.NodeVisitor):
         # Attributs d'instance dont la valeur dépend d'une entrée non fiable.
         self.untrusted_self_attrs: set[str] = set()
         self.dynamic_sql_self_attrs: dict[str, str] = {}
+        # Résumés par classe et état par instance (les alias partagent une identité canonique).
+        self.class_methods: dict[str, dict[str, ast.FunctionDef | ast.AsyncFunctionDef]] = {}
+        self.class_direct_path_attrs: dict[str, set[str]] = {}
+        self.class_path_attr_params: dict[str, dict[str, set[int]]] = {}
+        self.class_direct_sql_attrs: dict[str, dict[str, str]] = {}
+        self.class_sql_attr_params: dict[str, dict[str, dict[int, str]]] = {}
+        self.instance_classes: dict[str, str] = {}
+        self.instance_aliases: dict[str, str] = {}
+        self.instance_path_attrs: dict[str, set[str]] = {}
+        self.instance_sql_attrs: dict[str, dict[str, str]] = {}
 
     def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
         """Prépare les imports et les résumés locaux avant l'analyse du module."""
@@ -360,6 +370,24 @@ class _Visitor(ast.NodeVisitor):
         is_unsafe_upload_filename = self._contains_unsafe_upload_filename(node.value)
         for target in node.targets:
             if isinstance(target, ast.Name):
+                if isinstance(node.value, ast.Name) and node.value.id in self.instance_classes:
+                    canonical = self._canonical_instance(node.value.id)
+                    self.instance_aliases[target.id] = canonical
+                    self.instance_classes[target.id] = self.instance_classes[canonical]
+                    self.instance_path_attrs[target.id] = self.instance_path_attrs.get(canonical, set()).copy()
+                    self.instance_sql_attrs[target.id] = self.instance_sql_attrs.get(canonical, {}).copy()
+                elif isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name) and node.value.func.id in self.class_methods:
+                    class_name = node.value.func.id
+                    path_attrs, sql_attrs = self._constructor_taint(node.value, class_name)
+                    self.instance_classes[target.id] = class_name
+                    self.instance_aliases.pop(target.id, None)
+                    self.instance_path_attrs[target.id] = path_attrs
+                    self.instance_sql_attrs[target.id] = sql_attrs
+                else:
+                    self.instance_classes.pop(target.id, None)
+                    self.instance_aliases.pop(target.id, None)
+                    self.instance_path_attrs.pop(target.id, None)
+                    self.instance_sql_attrs.pop(target.id, None)
                 if kind:
                     self.dynamic_sql_names[target.id] = kind
                 else:
@@ -467,6 +495,7 @@ class _Visitor(ast.NodeVisitor):
             "untrusted_path_names", "pathlib_path_names", "upload_file_names",
             "uploaded_files_collection_names", "unsafe_upload_filename_names",
             "untrusted_self_attrs", "dynamic_sql_self_attrs",
+            "instance_classes", "instance_aliases", "instance_path_attrs", "instance_sql_attrs",
         )
         return {
             name: getattr(self, name).copy()
@@ -542,14 +571,24 @@ class _Visitor(ast.NodeVisitor):
             self.visit(keyword.value)
         snapshot = self._scope_snapshot()
         methods = [statement for statement in node.body if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))]
-        class_path_attrs: set[str] = set()
-        class_sql_attrs: dict[str, str] = {}
-        # Pré-analyse des méthodes : un attribut peut être initialisé dans une
-        # méthode et consommé dans une autre, quel que soit leur ordre dans le fichier.
-        for method_node in methods:
-            args = list(method_node.args.posonlyargs) + list(method_node.args.args) + list(method_node.args.kwonlyargs)
-            probes = [_Visitor(self.filename, ScanResult())]
-            for argument in args:
+        self.class_methods[node.name] = {method.name: method for method in methods}
+        direct_path: set[str] = set()
+        path_params: dict[str, set[int]] = {}
+        direct_sql: dict[str, str] = {}
+        sql_params: dict[str, dict[int, str]] = {}
+        initializer = next((method for method in methods if method.name == "__init__"), None)
+        if initializer is not None:
+            arguments = list(initializer.args.posonlyargs) + list(initializer.args.args) + list(initializer.args.kwonlyargs)
+            direct_probe = _Visitor(self.filename, ScanResult())
+            direct_probe.module_aliases = self.module_aliases.copy()
+            direct_probe.imported_names = self.imported_names.copy()
+            direct_probe.function_taint_summaries = self.function_taint_summaries.copy()
+            direct_probe.function_return_summaries = self.function_return_summaries.copy()
+            for statement in initializer.body:
+                direct_probe.visit(statement)
+            direct_path.update(direct_probe.untrusted_self_attrs)
+            direct_sql.update(direct_probe.dynamic_sql_self_attrs)
+            for index, argument in enumerate(arguments):
                 path_probe = _Visitor(self.filename, ScanResult())
                 path_probe.module_aliases = self.module_aliases.copy()
                 path_probe.imported_names = self.imported_names.copy()
@@ -561,23 +600,24 @@ class _Visitor(ast.NodeVisitor):
                 sql_probe.imported_names = self.imported_names.copy()
                 sql_probe.function_taint_summaries = self.function_taint_summaries.copy()
                 sql_probe.function_return_summaries = self.function_return_summaries.copy()
-                sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
-                probes.extend([path_probe, sql_probe])
-            direct_probe = probes[0]
-            direct_probe.module_aliases = self.module_aliases.copy()
-            direct_probe.imported_names = self.imported_names.copy()
-            direct_probe.function_taint_summaries = self.function_taint_summaries.copy()
-            direct_probe.function_return_summaries = self.function_return_summaries.copy()
-            for probe in probes:
-                for statement in method_node.body:
-                    probe.visit(statement)
-                class_path_attrs.update(probe.untrusted_self_attrs)
-                class_sql_attrs.update(probe.dynamic_sql_self_attrs)
-        self.untrusted_self_attrs.update(class_path_attrs)
-        self.dynamic_sql_self_attrs.update(class_sql_attrs)
+                sql_probe.dynamic_sql_names[argument.arg] = "f-string"
+                for statement in initializer.body:
+                    path_probe.visit(statement)
+                    sql_probe.visit(statement)
+                for attr in path_probe.untrusted_self_attrs - direct_path:
+                    path_params.setdefault(attr, set()).add(index)
+                for attr, kind in sql_probe.dynamic_sql_self_attrs.items():
+                    if attr not in direct_sql:
+                        sql_params.setdefault(attr, {})[index] = kind
+        self.class_direct_path_attrs[node.name] = direct_path
+        self.class_path_attr_params[node.name] = path_params
+        self.class_direct_sql_attrs[node.name] = direct_sql
+        self.class_sql_attr_params[node.name] = sql_params
         for statement in node.body:
             if statement not in methods:
                 self.visit(statement)
+        # Les méthodes sont visitées sans contamination globale : leur analyse
+        # contextuelle sera déclenchée à l'appel d'une instance précise.
         for method_node in methods:
             self.visit(method_node)
         self._restore_scope(snapshot)
@@ -652,6 +692,67 @@ class _Visitor(ast.NodeVisitor):
             and self.module_aliases.get(node.func.value.id, node.func.value.id) == "pathlib"
         )
 
+    def _canonical_instance(self, name: str) -> str:
+        seen: set[str] = set()
+        while name in self.instance_aliases and name not in seen:
+            seen.add(name)
+            name = self.instance_aliases[name]
+        return name
+
+    def _constructor_taint(self, call: ast.Call, class_name: str) -> tuple[set[str], dict[str, str]]:
+        path_attrs = set(self.class_direct_path_attrs.get(class_name, set()))
+        sql_attrs = dict(self.class_direct_sql_attrs.get(class_name, {}))
+        for attr, indexes in self.class_path_attr_params.get(class_name, {}).items():
+            for index in indexes:
+                argument = call.args[index] if index < len(call.args) else None
+                if argument is None:
+                    params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
+                    if index < len(params):
+                        argument = next((kw.value for kw in call.keywords if kw.arg == params[index].arg), None)
+                if argument is not None and self._contains_request_path(argument):
+                    path_attrs.add(attr)
+        for attr, indexed_kinds in self.class_sql_attr_params.get(class_name, {}).items():
+            for index, kind in indexed_kinds.items():
+                argument = call.args[index] if index < len(call.args) else None
+                if argument is None:
+                    params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
+                    if index < len(params):
+                        argument = next((kw.value for kw in call.keywords if kw.arg == params[index].arg), None)
+                if argument is not None and (self._contains_dynamic_sql(argument) or _sql_expression_kind(argument)):
+                    sql_attrs[attr] = kind
+        return path_attrs, sql_attrs
+
+    def _analyze_instance_method(self, call: ast.Call) -> None:
+        if not isinstance(call.func, ast.Attribute):
+            return
+        receiver = call.func.value
+        class_name = None
+        path_attrs: set[str] = set()
+        sql_attrs: dict[str, str] = {}
+        if isinstance(receiver, ast.Name):
+            canonical = self._canonical_instance(receiver.id)
+            class_name = self.instance_classes.get(canonical)
+            path_attrs = set(self.instance_path_attrs.get(canonical, set()))
+            sql_attrs = dict(self.instance_sql_attrs.get(canonical, {}))
+        elif isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name):
+            class_name = receiver.func.id
+            if class_name in self.class_methods:
+                path_attrs, sql_attrs = self._constructor_taint(receiver, class_name)
+        if not class_name or class_name not in self.class_methods:
+            return
+        method_node = self.class_methods[class_name].get(call.func.attr)
+        if method_node is None or (not path_attrs and not sql_attrs):
+            return
+        previous_path = self.untrusted_self_attrs.copy()
+        previous_sql = self.dynamic_sql_self_attrs.copy()
+        self.untrusted_self_attrs.update(path_attrs)
+        self.dynamic_sql_self_attrs.update(sql_attrs)
+        try:
+            self.visit(method_node)
+        finally:
+            self.untrusted_self_attrs = previous_path
+            self.dynamic_sql_self_attrs = previous_sql
+
     def _contains_request_path(self, node: ast.AST, _seen: set[str] | None = None) -> bool:
         """Repère une donnée de requête directe, propagée ou retournée par un helper local."""
         request_fields = {"args", "form", "values", "GET", "POST", "FILES", "json", "body", "data", "headers", "COOKIES"}
@@ -661,6 +762,10 @@ class _Visitor(ast.NodeVisitor):
                 return True
             if isinstance(item, ast.Attribute) and item.attr in self.untrusted_self_attrs and isinstance(item.value, ast.Name) and item.value.id in {"self", "cls"}:
                 return True
+            if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name):
+                canonical = self._canonical_instance(item.value.id)
+                if item.attr in self.instance_path_attrs.get(canonical, set()):
+                    return True
             if isinstance(item, ast.Attribute) and item.attr in request_fields and isinstance(item.value, ast.Name) and item.value.id == "request":
                 return True
             if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
@@ -690,6 +795,10 @@ class _Visitor(ast.NodeVisitor):
                 return True
             if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id in {"self", "cls"} and item.attr in self.dynamic_sql_self_attrs:
                 return True
+            if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name):
+                canonical = self._canonical_instance(item.value.id)
+                if item.attr in self.instance_sql_attrs.get(canonical, {}):
+                    return True
             if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
                 target = item.func.id
                 if target in seen:
@@ -714,6 +823,11 @@ class _Visitor(ast.NodeVisitor):
             return self.dynamic_sql_names[node.id]
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in {"self", "cls"} and node.attr in self.dynamic_sql_self_attrs:
             return self.dynamic_sql_self_attrs[node.attr]
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            canonical = self._canonical_instance(node.value.id)
+            instance_kind = self.instance_sql_attrs.get(canonical, {}).get(node.attr)
+            if instance_kind:
+                return instance_kind
         kind = _sql_expression_kind(node)
         if kind:
             return kind
@@ -843,6 +957,7 @@ class _Visitor(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         func = node.func
         module, method = self._call_target(func)
+        self._analyze_instance_method(node)
 
         # Une fonction locale peut transmettre un paramètre à un sink.
         # Le signal n'est propagé que si l'argument réel est lui-même contaminé.
