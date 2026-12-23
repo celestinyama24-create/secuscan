@@ -112,7 +112,8 @@ L'identifiant de chaque analyse est affiché après le scan. L'historique conser
 
 - La règle SSRF couvre les appels directs usuels à `requests` et `httpx` avec des URL issues de paramètres de requête suivis localement ; elle ne prouve pas qu'une validation d'hôte ou de redirection est absente dans tout le programme.
 - La règle XXE cible l'activation explicite des entités externes SAX ; elle ne couvre pas tous les parseurs XML ni toutes les configurations possibles.
-- `CSRF-001` signale l'exemption `csrf_exempt` mais ne sait pas vérifier si une authentification par jeton ou une autre protection appropriée est appliquée.\n- `COOKIE-001` cible les noms de cookies qui semblent liés à une session ou à une authentification ; le contexte complet du navigateur et du déploiement doit être vérifié.
+- `CSRF-001` signale l'exemption `csrf_exempt` mais ne sait pas vérifier si une authentification par jeton ou une autre protection appropriée est appliquée.
+- `COOKIE-001` cible les noms de cookies qui semblent liés à une session ou à une authentification ; le contexte complet du navigateur et du déploiement doit être vérifié.
 
 ## Tests
 
