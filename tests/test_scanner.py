@@ -1060,3 +1060,49 @@ def test_safe_reassignment_clears_http_client_attribute_tracking(tmp_path):
         "        self.session.get(request.args.get('url'))\n",
     )
     assert "SSRF-001" not in findings
+
+
+def test_detects_ssrf_through_local_alias_of_instance_http_client(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class ApiClient:\n"
+        "    def __init__(self):\n"
+        "        self.session = requests.Session()\n"
+        "    def fetch(self):\n"
+        "        session = self.session\n"
+        "        session.get(request.args.get('url'))\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_annotated_local_alias_of_instance_http_client(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import httpx\n"
+        "class ApiClient:\n"
+        "    def __init__(self):\n"
+        "        self.client = httpx.Client()\n"
+        "    def fetch(self):\n"
+        "        client: httpx.Client = self.client\n"
+        "        client.request('GET', request.args.get('url'))\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_reassigning_local_http_client_alias_clears_tracking(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class ApiClient:\n"
+        "    def __init__(self):\n"
+        "        self.session = requests.Session()\n"
+        "    def fetch(self):\n"
+        "        session = self.session\n"
+        "        session = 'not a client'\n"
+        "        session.get(request.args.get('url'))\n",
+    )
+    assert "SSRF-001" not in findings
