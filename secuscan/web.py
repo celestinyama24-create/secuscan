@@ -53,6 +53,22 @@ DASHBOARD_TEMPLATE = """
     code { overflow-wrap:anywhere; color:#c9ddf5; }
     .languages { display:flex; gap:10px; align-items:center; white-space:nowrap; }
     .languages a[aria-current="true"] { color:var(--text); font-weight:700; }
+    .filters { display:grid; grid-template-columns:minmax(180px,2fr) minmax(150px,1fr) auto auto;
+               gap:12px; align-items:end; margin:18px 0; padding:16px;
+               background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+    .field { display:grid; gap:6px; }
+    .field label { color:var(--muted); font-size:13px; }
+    input, select, .filter-button { min-height:42px; border:1px solid var(--line);
+               border-radius:9px; padding:9px 12px; background:#0b1628; color:var(--text);
+               font:inherit; }
+    .filter-button { background:#1c4770; border-color:#2c659a; cursor:pointer; }
+    .filter-clear { padding:10px 4px; white-space:nowrap; }
+    .result-count { color:var(--muted); margin:0 0 12px; font-size:13px; }
+    @media (max-width:720px) {
+      .filters { grid-template-columns:1fr 1fr; }
+      .filters .field:first-child { grid-column:1 / -1; }
+    }
+    @media (max-width:420px) { .filters { grid-template-columns:1fr; } .filters .field:first-child { grid-column:auto; } }
   </style>
 </head>
 <body>
@@ -104,12 +120,32 @@ DASHBOARD_TEMPLATE = """
       <div class="metric"><strong>{{ high_risk }}</strong><span>{{ labels['web.high_risk_scans'] }}</span></div>
     </div>
     <h2>{{ labels['web.history_title'] }}</h2>
-    {% if scans %}
+    <form class="filters" method="get" action="{{ url_for('dashboard') }}">
+      <input type="hidden" name="lang" value="{{ language }}">
+      <div class="field">
+        <label for="scan-search">{{ labels['web.search'] }}</label>
+        <input id="scan-search" type="search" name="q" value="{{ search_query }}"
+               placeholder="{{ labels['web.search_placeholder'] }}">
+      </div>
+      <div class="field">
+        <label for="risk-filter">{{ labels['web.filter_risk'] }}</label>
+        <select id="risk-filter" name="risk">
+          <option value="" {% if not risk_filter %}selected{% endif %}>{{ labels['web.risk_all'] }}</option>
+          {% for value, label in risk_options %}
+          <option value="{{ value }}" {% if risk_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="filter-button" type="submit">{{ labels['web.apply_filters'] }}</button>
+      <a class="filter-clear" href="{{ url_for('dashboard', lang=language) }}">{{ labels['web.clear_filters'] }}</a>
+    </form>
+    <p class="result-count">{{ labels['web.results_count'].format(count=filtered_scans|length) }}</p>
+    {% if filtered_scans %}
       <div class="table-wrap">
         <table>
           <thead><tr><th>{{ labels['web.col_date'] }}</th><th>{{ labels['web.col_target'] }}</th><th>{{ labels['web.col_risk'] }}</th><th>{{ labels['web.col_findings'] }}</th><th>{{ labels['web.col_report'] }}</th></tr></thead>
           <tbody>
-          {% for scan in scans %}
+          {% for scan in filtered_scans %}
             <tr>
               <td>{{ scan.generated_at or '-' }}</td>
               <td><code>{{ scan.target or '-' }}</code></td>
@@ -121,6 +157,8 @@ DASHBOARD_TEMPLATE = """
           </tbody>
         </table>
       </div>
+    {% elif scans %}
+      <section class="panel empty"><h2>{{ labels['web.no_filter_results'] }}</h2></section>
     {% else %}
       <section class="panel empty">
         <h2>{{ labels['web.no_scans'] }}</h2>
@@ -140,7 +178,8 @@ _WEB_KEYS = (
     "unknown_rule", "unspecified", "no_findings", "no_findings_detail", "scans_recorded",
     "findings_last_scans", "high_risk_scans", "history_title", "col_date", "col_target",
     "col_risk", "col_findings", "col_report", "view", "no_scans", "first_scan", "footer",
-    "language",
+    "language", "search", "search_placeholder", "filter_risk", "risk_all",
+    "apply_filters", "clear_filters", "results_count", "no_filter_results",
 )
 
 
@@ -186,6 +225,31 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
     def dashboard():
         locale = normalize_language(request.args.get("lang", default_language))
         scans = list_history(directory)[:20]
+        search_query = request.args.get("q", "").strip()[:120]
+        risk_filter = request.args.get("risk", "").strip().lower()
+        risk_groups = {
+            "critique": {"critique", "critical"},
+            "haute": {"haute", "high"},
+            "moyenne": {"moyenne", "medium"},
+            "faible": {"faible", "low"},
+            "info": {"info"},
+            "none": {"aucun", "none", "inconnu", "unknown"},
+        }
+        if risk_filter not in risk_groups:
+            risk_filter = ""
+        filtered_scans = [
+            scan for scan in scans
+            if (not search_query or search_query.casefold() in str(scan.get("target", "")).casefold())
+            and (not risk_filter or str(scan.get("risk_level", "")).casefold() in risk_groups[risk_filter])
+        ]
+        risk_options = [
+            (value, translate("web.risk." + key, locale))
+            for value, key in (
+                ("critique", "critique"), ("haute", "haute"),
+                ("moyenne", "moyenne"), ("faible", "faible"),
+                ("info", "info"), ("none", "none"),
+            )
+        ]
         total_findings = sum(scan["total_findings"] for scan in scans)
         high_risk = sum(
             scan["risk_level"] in {"critique", "haute", "critical", "high"}
@@ -195,6 +259,10 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
         context.update(
             title=translate("web.history_title", locale),
             scans=scans,
+            filtered_scans=filtered_scans,
+            search_query=search_query,
+            risk_filter=risk_filter,
+            risk_options=risk_options,
             total_findings=total_findings,
             high_risk=high_risk,
             report=None,
