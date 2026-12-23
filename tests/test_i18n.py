@@ -1,6 +1,8 @@
-"""Tests for SecuScan language catalog behavior."""
+"""Tests for SecuScan language catalog and localized findings."""
 
 from secuscan.i18n import normalize_language, translate
+from secuscan.report import build_report
+from secuscan.scanner import ScanResult, SEV_CRITICAL
 
 
 def test_normalize_language_tags():
@@ -28,3 +30,20 @@ def test_formatting_and_missing_key_fallback():
 
 def test_missing_placeholder_does_not_raise():
     assert translate("cli.total", "en") == "Total: {count} finding(s) — {summary}"
+
+
+def test_report_localizes_findings_without_changing_rule_ids():
+    result = ScanResult()
+    result.add(
+        "app.py", 8, "SQLI-001", SEV_CRITICAL,
+        "Requête SQL construite avec une f-string : injection SQL possible.",
+        "Utiliser une requête paramétrée.",
+    )
+    english = build_report(result, target="app", language="en")
+    french = build_report(result, target="app", language="fr")
+
+    assert english["language"] == "en"
+    assert french["language"] == "fr"
+    assert english["findings"][0]["rule"] == french["findings"][0]["rule"] == "SQLI-001"
+    assert "SQL query" in english["findings"][0]["message"]
+    assert "Requête SQL" in french["findings"][0]["message"]
