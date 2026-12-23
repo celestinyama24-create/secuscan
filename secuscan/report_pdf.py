@@ -10,22 +10,19 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import (
-    Paragraph,
-    SimpleDocTemplate,
-    Spacer,
-    Table,
-    TableStyle,
-)
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from .i18n import translate
 
 
 def export_pdf(report: Dict[str, Any], destination: str) -> Path:
-    """Écrit un rapport JSON SecuScan dans un document PDF lisible."""
+    """Write a localized JSON SecuScan report to a readable PDF."""
     output = Path(destination)
     if output.suffix.lower() != ".pdf":
         output = output.with_suffix(".pdf")
     output.parent.mkdir(parents=True, exist_ok=True)
 
+    language = report.get("language", "en")
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
         name="ReportTitle", parent=styles["Title"], fontSize=21,
@@ -51,15 +48,15 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
 
     summary = report.get("summary", {})
     story = [
-        Paragraph("SecuScan — Rapport de sécurité", styles["ReportTitle"]),
-        para("Rapport d'analyse statique • Généré le : " + str(report.get("generated_at", "-")), "SmallText"),
+        Paragraph(translate("report.title", language), styles["ReportTitle"]),
+        para(translate("report.subtitle", language, date=report.get("generated_at", "-")), "SmallText"),
         Spacer(1, 3 * mm),
     ]
 
     metadata = [
-        [para("Cible"), para(report.get("target", "-"))],
-        [para("Version de SecuScan"), para(report.get("version", "-"))],
-        [para("Version du format"), para(report.get("schema_version", "-"))],
+        [para(translate("report.target", language)), para(report.get("target", "-"))],
+        [para(translate("report.version", language)), para(report.get("version", "-"))],
+        [para(translate("report.schema_version", language)), para(report.get("schema_version", "-"))],
     ]
     metadata_table = Table(metadata, colWidths=[48 * mm, 112 * mm], hAlign="LEFT")
     metadata_table.setStyle(TableStyle([
@@ -71,17 +68,22 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
         ("TOPPADDING", (0, 0), (-1, -1), 6),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
-    story.extend([metadata_table, Paragraph("Synthèse", styles["SectionTitle"])])
+    story.extend([metadata_table, Paragraph(translate("report.summary", language), styles["SectionTitle"])])
 
     severity_counts = summary.get("by_severity", {})
     severity_order = ["critique", "haute", "moyenne", "faible", "info"]
-    summary_data = [[para("Indicateur"), para("Résultat")]]
+    summary_data = [[para(translate("report.indicator", language)), para(translate("report.result", language))]]
     summary_data.extend([
-        [para("Nombre total de constats"), para(summary.get("total_findings", 0))],
-        [para("Niveau de risque"), para(summary.get("risk_level", "aucun"))],
+        [para(translate("report.total_findings", language)), para(summary.get("total_findings", 0))],
+        [para(translate("report.risk_level", language)),
+         para(translate("risk.none", language) if summary.get("risk_level", "aucun") == "aucun"
+              else translate("severity." + str(summary.get("risk_level")), language))],
     ])
-    summary_data.extend([[para("Constats — " + severity), para(severity_counts.get(severity, 0))]
-                         for severity in severity_order])
+    summary_data.extend([
+        [para(translate("report.findings", language) + " — " + translate("severity." + severity, language)),
+         para(severity_counts.get(severity, 0))]
+        for severity in severity_order
+    ])
     summary_table = Table(summary_data, colWidths=[80 * mm, 80 * mm], hAlign="LEFT")
     summary_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
@@ -94,24 +96,24 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
         ("TOPPADDING", (0, 0), (-1, -1), 5),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
-    story.extend([summary_table, Paragraph("Détail des constats", styles["SectionTitle"])])
+    story.extend([summary_table, Paragraph(translate("report.findings", language), styles["SectionTitle"])])
 
     findings = report.get("findings", [])
     if not findings:
-        story.append(para("Aucun constat n'a été détecté."))
+        story.append(para(translate("report.none", language)))
     else:
         for index, finding in enumerate(findings, start=1):
+            severity = translate("severity." + str(finding.get("severity", "")), language)
             story.append(Paragraph(
-                f"{index}. {escape(str(finding.get('rule', 'Règle inconnue')))}"
-                f" — {escape(str(finding.get('severity', 'non précisée')).upper())}",
+                f"{index}. {escape(str(finding.get('rule', 'Unknown rule')))}"
+                f" — {escape(severity.upper())}",
                 styles["Heading3"],
             ))
             details = [
-                [para("Fichier / ligne"), para(
-                    str(finding.get("file", "-")) + ":" + str(finding.get("line", "-"))
-                )],
-                [para("Description"), para(finding.get("message", "-"))],
-                [para("Correction recommandée"), para(finding.get("fix", "-"))],
+                [para(translate("report.file_line", language)),
+                 para(str(finding.get("file", "-")) + ":" + str(finding.get("line", "-")))],
+                [para(translate("report.description", language)), para(finding.get("message", "-"))],
+                [para(translate("report.recommendation", language)), para(finding.get("fix", "-"))],
             ]
             detail_table = Table(details, colWidths=[43 * mm, 117 * mm], hAlign="LEFT")
             detail_table.setStyle(TableStyle([
@@ -129,7 +131,7 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
         canvas.saveState()
         canvas.setFont("Helvetica", 8)
         canvas.setFillColor(colors.HexColor("#666666"))
-        canvas.drawString(20 * mm, 12 * mm, "SecuScan • Rapport de sécurité")
+        canvas.drawString(20 * mm, 12 * mm, "SecuScan • " + translate("report.title", language))
         canvas.drawRightString(A4[0] - 20 * mm, 12 * mm, f"Page {document.page}")
         canvas.restoreState()
 
@@ -137,7 +139,7 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
         str(output), pagesize=A4,
         rightMargin=20 * mm, leftMargin=20 * mm,
         topMargin=18 * mm, bottomMargin=20 * mm,
-        title="Rapport de sécurité SecuScan",
+        title=translate("report.title", language),
         author="SecuScan",
     )
     document.build(story, onFirstPage=footer, onLaterPages=footer)
