@@ -531,3 +531,72 @@ def test_does_not_flag_static_sql_without_format_values(tmp_path):
         'cursor.execute("SELECT * FROM users WHERE active = 1".format())\n',
     )
     assert "SQLI-002" not in findings
+
+
+def test_detects_ssrf_through_function_returning_request_url(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "def get_url():\n"
+        "    return request.args.get('url')\n"
+        "requests.get(get_url())\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_parameter_returned_by_local_helper(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\n"
+        "def identity_url(candidate):\n"
+        "    return candidate\n"
+        "def get_url():\n"
+        "    return request.args.get('url')\n"
+        "requests.get(identity_url(get_url()))\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_sql_injection_through_function_returning_fstring(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_query(name):\n"
+        "    return f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "cursor.execute(build_query(user_input))\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_detects_sql_injection_through_chained_return_helpers(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def format_query(name):\n"
+        "    return f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "def build_query(value):\n"
+        "    return format_query(value)\n"
+        "cursor.execute(build_query(user_input))\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_does_not_flag_safe_constant_returned_url(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\n"
+        "def trusted_url():\n"
+        "    return 'https://api.example.com/status'\n"
+        "requests.get(trusted_url())\n",
+    )
+    assert "SSRF-001" not in findings
+
+
+def test_does_not_flag_safe_parameterized_query_return(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_query():\n"
+        "    return 'SELECT * FROM users WHERE id = %s'\n"
+        "cursor.execute(build_query(), (user_id,))\n",
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
