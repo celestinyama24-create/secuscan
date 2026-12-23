@@ -189,12 +189,27 @@ class _Visitor(ast.NodeVisitor):
     def _check_untrusted_file_path(self, node: ast.Call, module: str | None, method: str | None) -> None:
         # Les opérations de fichier ci-dessous consomment un chemin ; les répertoires
         # statiques et les chemins provenant d'autres sources ne sont pas signalés.
-        is_file_sink = (
-            (module is None and method == "open")
-            or (module == "os" and method == "open")
-            or method in {"open", "read_text", "read_bytes", "write_text", "write_bytes"}
+        is_builtin_open = (
+            isinstance(node.func, ast.Name) and module is None and method == "open"
         )
-        if not is_file_sink:
+        is_os_open = module == "os" and method == "open"
+        is_pathlib_method = False
+        if isinstance(node.func, ast.Attribute) and node.func.attr in {
+            "open", "read_text", "read_bytes", "write_text", "write_bytes"
+        }:
+            receiver = node.func.value
+            if isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name):
+                imported = self.imported_names.get(receiver.func.id)
+                is_pathlib_method = imported == "pathlib.Path"
+            elif (
+                isinstance(receiver, ast.Call)
+                and isinstance(receiver.func, ast.Attribute)
+                and isinstance(receiver.func.value, ast.Name)
+                and self.module_aliases.get(receiver.func.value.id, receiver.func.value.id) == "pathlib"
+                and receiver.func.attr == "Path"
+            ):
+                is_pathlib_method = True
+        if not (is_builtin_open or is_os_open or is_pathlib_method):
             return
         expressions = list(node.args[:1])
         if isinstance(node.func, ast.Attribute):
