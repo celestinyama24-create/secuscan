@@ -110,3 +110,49 @@ def test_dashboard_supports_spanish_and_german(tmp_path):
     assert "Sprache" in german
     assert 'lang="es"' in spanish
     assert 'lang="de"' in german
+
+
+
+def test_dashboard_filters_history_by_target_and_risk(tmp_path):
+    critical = sample_report()
+    critical["target"] = "/projects/alpha"
+    save_report(critical, tmp_path)
+
+    low = sample_report()
+    low["target"] = "/projects/beta"
+    low["summary"]["risk_level"] = "faible"
+    low["summary"]["by_severity"] = {
+        "critique": 0, "haute": 0, "moyenne": 0, "faible": 1, "info": 0
+    }
+    low["findings"][0]["severity"] = "faible"
+    save_report(low, tmp_path)
+
+    client = create_app(tmp_path).test_client()
+    response = client.get("/?lang=fr&q=alpha")
+    page = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "/projects/alpha" in page
+    assert "/projects/beta" not in page
+    assert "1 résultat(s)" in page
+
+    response = client.get("/?lang=fr&risk=faible")
+    page = response.get_data(as_text=True)
+    assert "/projects/beta" in page
+    assert "/projects/alpha" not in page
+
+    response = client.get("/?lang=fr&q=beta&risk=critique")
+    page = response.get_data(as_text=True)
+    assert "0 résultat(s)" in page
+    assert "/projects/beta" not in page
+
+
+def test_dashboard_filter_controls_are_translated(tmp_path):
+    client = create_app(tmp_path).test_client()
+    for language, expected in (
+        ("en", "Search target"),
+        ("fr", "Rechercher une cible"),
+        ("es", "Buscar objetivo"),
+        ("de", "Ziel suchen"),
+    ):
+        page = client.get(f"/?lang={language}").get_data(as_text=True)
+        assert expected in page
