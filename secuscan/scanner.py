@@ -745,7 +745,12 @@ class _Visitor(ast.NodeVisitor):
                 self.visit(statement)
         # Les clients HTTP de classe sont conservés comme métadonnées afin que
         # les sous-classes puissent hériter des attributs de leur parent.
-        class_http_clients = dict(self.class_http_client_attrs.get(parent_class, {})) if parent_class else {}
+        # Respecte l'ordre des bases Python : en cas de collision, la
+        # première classe parente dans la liste des bases a priorité (MRO).
+        parent_classes = self.class_bases[node.name]
+        class_http_clients: dict[str, str] = {}
+        for base_class in reversed(parent_classes):
+            class_http_clients.update(self.class_http_client_attrs.get(base_class, {}))
         for class_statement in node.body:
             if isinstance(class_statement, ast.Assign):
                 targets = class_statement.targets
@@ -763,9 +768,13 @@ class _Visitor(ast.NodeVisitor):
                     if client_type:
                         class_http_clients[target.id] = client_type
                     else:
-                        class_http_clients.pop(target.id, None)
+                        # Conserver un marqueur d'écrasement : un attribut non-client
+                        # défini dans un parent masque bien le client d'un parent suivant.
+                        class_http_clients[target.id] = ""
         self.class_http_client_attrs[node.name] = class_http_clients
         for attribute, client_type in class_http_clients.items():
+            if not client_type:
+                continue
             for receiver in ("self", "cls", node.name):
                 self.http_client_attrs[f"{receiver}.{attribute}"] = client_type
         # Résout les clients HTTP construits dans __init__ pour analyser les
