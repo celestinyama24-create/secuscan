@@ -330,6 +330,26 @@ class _Visitor(ast.NodeVisitor):
                 "Valider le nom de fichier, résoudre le chemin avec pathlib.Path.resolve(), puis vérifier qu'il reste dans le répertoire autorisé avant toute lecture ou écriture.",
             )
 
+    def _uses_client_upload_mime(self, node: ast.AST) -> bool:
+        """Repère une décision conditionnelle fondée sur le MIME déclaré par le client."""
+        for item in ast.walk(node):
+            if (
+                isinstance(item, ast.Attribute)
+                and item.attr in {"content_type", "mimetype"}
+                and self._contains_uploaded_file(item.value)
+            ):
+                return True
+        return False
+
+    def visit_If(self, node: ast.If) -> None:  # noqa: N802
+        if self._uses_client_upload_mime(node.test):
+            self._flag(
+                node, "UPLOAD-002", SEV_HIGH,
+                "La validation d'un téléversement s'appuie sur le type MIME déclaré par le client.",
+                "Ne faites pas confiance à content_type/mimetype : vérifiez le contenu réel du fichier (signature binaire), appliquez une liste d'autorisations et stockez-le hors du répertoire public.",
+            )
+        self.generic_visit(node)
+
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         func = node.func
         module, method = self._call_target(func)
