@@ -308,8 +308,21 @@ class _Visitor(ast.NodeVisitor):
             ):
                 collection.discard(name)
 
+    def _is_csrf_exempt_decorator(self, node: ast.AST) -> bool:
+        target = node.func if isinstance(node, ast.Call) else node
+        if isinstance(target, ast.Name):
+            imported = self.imported_names.get(target.id, target.id)
+            return imported.rsplit(".", 1)[-1] == "csrf_exempt"
+        return isinstance(target, ast.Attribute) and target.attr == "csrf_exempt"
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:  # noqa: N802
         for decorator in node.decorator_list:
+            if self._is_csrf_exempt_decorator(decorator):
+                self._flag(
+                    node, "CSRF-001", SEV_MEDIUM,
+                    "Cette vue est exemptée du contrôle CSRF ; vérifier qu'une protection alternative couvre toutes les requêtes qui modifient l'état.",
+                    "Éviter csrf_exempt lorsque c'est possible. Sinon, appliquer une authentification adaptée et une protection anti-CSRF ou un mécanisme de jetons approprié.",
+                )
             self.visit(decorator)
         for default in list(node.args.defaults) + [
             value for value in node.args.kw_defaults if value is not None
@@ -537,6 +550,36 @@ class _Visitor(ast.NodeVisitor):
                     "Le parseur XML active les entités externes SAX ; un document XML non fiable peut provoquer une lecture de ressources locales ou des requêtes externes.",
                     "Désactiver les entités externes et utiliser un parseur durci, par exemple defusedxml, pour traiter les documents non fiables.",
                 )
+
+        # Cookies d'authentification : les attributs Secure et HttpOnly doivent être explicites.
+        if method == "set_cookie":
+            cookie_key = node.args[0] if node.args else None
+            secure = False
+            httponly = False
+            for keyword in node.keywords:
+                if keyword.arg in {"key", "name"}:
+                    cookie_key = keyword.value
+                elif keyword.arg == "secure":
+                    secure = isinstance(keyword.value, ast.Constant) and keyword.value.value is True
+                elif keyword.arg == "httponly":
+                    httponly = isinstance(keyword.value, ast.Constant) and keyword.value.value is True
+            if isinstance(cookie_key, ast.Constant) and isinstance(cookie_key.value, str):
+                cookie_name = cookie_key.value.lower()
+                sensitive_cookie = any(
+                    marker in cookie_name
+                    for marker in ("session", "auth", "token", "userid", "user_id", "jwt", "admin", "access", "refresh")
+                )
+                if sensitive_cookie and (not secure or not httponly):
+                    missing = []
+                    if not secure:
+                        missing.append("Secure")
+                    if not httponly:
+                        missing.append("HttpOnly")
+                    self._flag(
+                        node, "COOKIE-001", SEV_MEDIUM,
+                        f"Le cookie sensible « {cookie_key.value} » ne définit pas explicitement les attributs {' et '.join(missing)}.",
+                        "Définir secure=True et httponly=True pour les cookies d'authentification, puis choisir un SameSite adapté (Lax ou Strict lorsque possible).",
+                    )
 
         if (
             isinstance(func, ast.Attribute)
