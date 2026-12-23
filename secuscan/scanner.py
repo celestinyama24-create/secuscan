@@ -510,6 +510,13 @@ class _Visitor(ast.NodeVisitor):
                     self.unsafe_upload_filename_names.add(name)
                 else:
                     self.unsafe_upload_filename_names.discard(name)
+                client_type = self._http_client_type(node.value)
+                if client_type:
+                    self.http_client_types[name] = client_type
+                elif isinstance(node.value, ast.Name) and node.value.id in self.http_client_types:
+                    self.http_client_types[name] = self.http_client_types[node.value.id]
+                else:
+                    self.http_client_types.pop(name, None)
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     self.static_template_names.add(name)
                     if re.search(r"\|\s*safe\b", node.value.value):
