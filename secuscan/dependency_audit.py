@@ -36,18 +36,17 @@ def find_requirement_files(root: Path) -> List[Path]:
 def find_locked_project_dirs(root: Path) -> List[Path]:
     """Trouve les projets Poetry et PEP 751 pris en charge par pip-audit --locked.
 
-    pip-audit prend en charge pyproject.toml (avec poetry.lock) et pylock.*.toml.
-    Les fichiers Pipenv/Pipfile.lock et uv.lock ne sont pas interprétés directement.
+    pip-audit --locked prend en charge les fichiers pylock.*.toml (PEP 751).
+    Les fichiers poetry.lock, Pipfile.lock et uv.lock ne sont pas interprétés directement.
     """
     root = Path(root)
+    if root.is_file() and not root.name.startswith("pylock."):
+        return []
     search_root = root.parent if root.is_file() else root
     if not search_root.is_dir():
         return []
 
     projects = set()
-    for lockfile in search_root.rglob("poetry.lock"):
-        if not _inside_excluded_directory(lockfile) and (lockfile.parent / "pyproject.toml").is_file():
-            projects.add(lockfile.parent)
     for lockfile in search_root.rglob("pylock.*.toml"):
         if not _inside_excluded_directory(lockfile):
             projects.add(lockfile.parent)
@@ -120,7 +119,7 @@ def audit_locked_project(project_dir: Path, result: ScanResult, timeout: int = 1
 
 
 def scan_dependencies(root: Path) -> ScanResult:
-    """Audite les requirements et les lockfiles Poetry/PEP 751 trouvés sous root."""
+    """Audite les requirements et les lockfiles PEP 751 trouvés sous root."""
     result = ScanResult()
     for requirements_file in find_requirement_files(Path(root)):
         audit_requirements_file(requirements_file, result)
