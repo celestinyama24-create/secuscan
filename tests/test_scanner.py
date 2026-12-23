@@ -422,10 +422,10 @@ def test_does_not_flag_server_named_file_from_request_files_alias(tmp_path):
 def test_flags_upload_validation_based_on_client_content_type(tmp_path):
     findings = _scan(
         tmp_path,
-        "from flask import request\\n"
-        "uploaded = request.files['document']\\n"
-        "if uploaded.content_type == 'image/png':\\n"
-        "    uploaded.save('/srv/uploads/document')\\n",
+        "from flask import request\n"
+        "uploaded = request.files['document']\n"
+        "if uploaded.content_type == 'image/png':\n"
+        "    uploaded.save('/srv/uploads/document')\n",
     )
     assert "UPLOAD-002" in findings
 
@@ -433,10 +433,10 @@ def test_flags_upload_validation_based_on_client_content_type(tmp_path):
 def test_flags_upload_validation_based_on_client_mimetype(tmp_path):
     findings = _scan(
         tmp_path,
-        "from flask import request\\n"
-        "uploaded = request.files['document']\\n"
-        "if uploaded.mimetype in {'image/png', 'image/jpeg'}:\\n"
-        "    uploaded.save('/srv/uploads/document')\\n",
+        "from flask import request\n"
+        "uploaded = request.files['document']\n"
+        "if uploaded.mimetype in {'image/png', 'image/jpeg'}:\n"
+        "    uploaded.save('/srv/uploads/document')\n",
     )
     assert "UPLOAD-002" in findings
 
@@ -444,8 +444,8 @@ def test_flags_upload_validation_based_on_client_mimetype(tmp_path):
 def test_does_not_flag_mime_check_on_unrelated_object(tmp_path):
     findings = _scan(
         tmp_path,
-        "if response.content_type == 'application/json':\\n"
-        "    pass\\n",
+        "if response.content_type == 'application/json':\n"
+        "    pass\n",
     )
     assert "UPLOAD-002" not in findings
 
@@ -453,8 +453,8 @@ def test_does_not_flag_mime_check_on_unrelated_object(tmp_path):
 def test_does_not_flag_upload_without_client_mime_check(tmp_path):
     findings = _scan(
         tmp_path,
-        "from flask import request\\n"
-        "uploaded = request.files['document']\\n"
-        "uploaded.save('/srv/uploads/document')\\n",
+        "from flask import request\n"
+        "uploaded = request.files['document']\n"
+        "uploaded.save('/srv/uploads/document')\n",
     )
     assert "UPLOAD-002" not in findings
