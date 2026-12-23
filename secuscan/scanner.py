@@ -39,7 +39,10 @@ class ScanResult:
         return counts
 
 
-SQL_SINKS = {"execute", "executemany", "executescript", "raw", "extra"}
+SQL_SINKS = {
+    "execute", "executemany", "executescript", "raw", "extra",
+    "query_db", "execute_query", "run_query",
+}
 DATABASE_URL_CREDENTIALS = re.compile(
     r"(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss)"
     r"(?:\+[a-z0-9_.-]+)?://[^/@:\s]+:[^/@\s]+@"
