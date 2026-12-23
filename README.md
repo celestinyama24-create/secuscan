@@ -25,7 +25,7 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 | `XSS-001/002/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, filtre `|safe`) |
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
-| `SSRF-001` | Haute | URL issue d'une requête transmise directement à `requests` ou `httpx` |
+| `SSRF-001` | Haute | URL issue d'une requête transmise à `requests`, `httpx`, `urllib.request`, `aiohttp` ou `urllib3` (selon les formes d'appel reconnues) |
 | `REDIR-001` | Moyenne | Redirection Flask/Django dont la destination provient d'une donnée de requête |
 | `XXE-001` | Haute | Activation explicite des entités XML externes dans un parseur SAX |
 | `CSRF-001` | Moyenne | Vue Django décorée avec `csrf_exempt` (à vérifier selon les protections alternatives) |
@@ -181,12 +181,12 @@ L'identifiant de chaque analyse est affiché après le scan. L'historique conser
 
 ## Limites connues
 
-- L'analyse du code repose sur des règles statiques ; elle ne réalise pas encore une analyse complète des flux de données (taint analysis).
+- L'analyse du code repose sur des règles statiques et une analyse partielle et conservative des flux de données : propagation locale, branches, helpers et certains attributs d'instances sont suivis, mais il ne s'agit pas d'une analyse complète de programme.
 - L'audit des dépendances prend en charge `requirements*.txt` et les fichiers PEP 751 `pylock.*.toml`. Les formats natifs `poetry.lock`, `Pipfile.lock` et `uv.lock` ne sont pas pris en charge directement.
 - La sévérité DEP-001 est fixée à « haute » car le format JSON standard de pip-audit ne fournit pas toujours une sévérité CVSS exploitable. L'identifiant de vulnérabilité et les versions corrigées sont affichés lorsqu'ils sont disponibles.
 - Les constats doivent être vérifiés par un humain avant toute décision de mise en production.
 
-- La règle SSRF couvre les appels directs usuels à `requests` et `httpx` avec des URL issues de paramètres de requête suivis localement ; elle ne prouve pas qu'une validation d'hôte ou de redirection est absente dans tout le programme.
+- La règle SSRF couvre plusieurs formes d'appels reconnues à `requests`, `httpx`, `urllib.request.urlopen`, `aiohttp` et `urllib3`. Les sessions conservées dans des variables, les wrappers externes et les flux inter-modules complexes peuvent encore échapper à l'analyse ; le constat ne prouve pas à lui seul l'absence de validation d'hôte ou de redirection.
 - La règle XXE cible l'activation explicite des entités externes SAX ; elle ne couvre pas tous les parseurs XML ni toutes les configurations possibles.
 - `CSRF-001` signale l'exemption `csrf_exempt` mais ne sait pas vérifier si une authentification par jeton ou une autre protection appropriée est appliquée.
 - `REDIR-001` suit les destinations provenant des paramètres de requête vers `redirect()` de Flask ou Django ; il ne valide pas toutes les méthodes de construction d'URL ni les contrôles de redirection externes.
