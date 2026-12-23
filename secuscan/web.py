@@ -149,9 +149,14 @@ def _dashboard_context(language: str, endpoint: str, scan_id: Optional[str] = No
         for severity in ("critique", "haute", "moyenne", "faible", "info")
     }
     risk_labels = {
-        risk: translate(f"web.risk.{risk}", language)
+        risk: translate("web.risk." + risk, language)
         for risk in ("none", "critique", "haute", "moyenne", "faible", "info")
     }
+    risk_labels["aucun"] = risk_labels["none"]
+    risk_labels["critical"] = risk_labels["critique"]
+    risk_labels["high"] = risk_labels["haute"]
+    risk_labels["medium"] = risk_labels["moyenne"]
+    risk_labels["low"] = risk_labels["faible"]
     urls = {}
     for locale in ("en", "fr"):
         values = {"lang": locale}
