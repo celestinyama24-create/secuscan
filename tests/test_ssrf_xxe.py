@@ -210,3 +210,35 @@ def test_first_parent_wins_http_client_attribute_conflict(tmp_path):
         "        return CombinedGateway.session.get(request.args.get('url'))\n"
     )
     assert "SSRF-001" not in _rules(tmp_path, source)
+
+
+def test_detects_ssrf_through_aliased_class_base(tmp_path):
+    source = (
+        "import requests\n"
+        "from flask import request\n"
+        "class HttpGateway:\n"
+        "    session = requests.Session()\n"
+        "GatewayAlias = HttpGateway\n"
+        "class CombinedGateway(GatewayAlias):\n"
+        "    @staticmethod\n"
+        "    def fetch():\n"
+        "        return CombinedGateway.session.get(request.args.get('url'))\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_non_client_override_through_aliased_first_parent_wins(tmp_path):
+    source = (
+        "import requests\n"
+        "from flask import request\n"
+        "class FirstGateway:\n"
+        "    session = object()\n"
+        "FirstAlias = FirstGateway\n"
+        "class SecondGateway:\n"
+        "    session = requests.Session()\n"
+        "class CombinedGateway(FirstAlias, SecondGateway):\n"
+        "    @staticmethod\n"
+        "    def fetch():\n"
+        "        return CombinedGateway.session.get(request.args.get('url'))\n"
+    )
+    assert "SSRF-001" not in _rules(tmp_path, source)
