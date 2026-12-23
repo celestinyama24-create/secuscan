@@ -219,7 +219,7 @@ class _Visitor(ast.NodeVisitor):
             )
             if path_tainted or sql_tainted:
                 sql_kind = "f-string" if (
-                    any(isinstance(item, ast.JoinedStr) for expr in expressions for item in ast.walk(expr))
+                    any(isinstance(item, ast.JoinedStr) or (isinstance(item, ast.Name) and sql_probe.dynamic_sql_names.get(item.id) == "f-string") for expr in expressions for item in ast.walk(expr))
                     or any(
                         isinstance(item, ast.Call) and isinstance(item.func, ast.Name)
                         and any(summary.get("sql_kind") == "f-string" for summary in self.function_return_summaries.get(item.func.id, []))
@@ -236,9 +236,16 @@ class _Visitor(ast.NodeVisitor):
                 direct.visit(statement)
         direct_path = any(direct._contains_request_path(expr) for expr in expressions)
         direct_sql = any(direct._contains_dynamic_sql(expr) for expr in expressions)
-        direct_sql_constructed = any(_sql_expression_kind(expr) is not None for expr in expressions)
+        direct_sql_constructed = any(
+            _sql_expression_kind(expr) is not None
+            or any(isinstance(item, ast.Name) and item.id in direct.dynamic_sql_names for item in ast.walk(expr))
+            for expr in expressions
+        )
         if direct_path or direct_sql:
-            direct_sql_kind = "f-string" if any(isinstance(item, ast.JoinedStr) for expr in expressions for item in ast.walk(expr)) else "concaténation/formatage"
+            direct_sql_kind = "f-string" if any(
+                isinstance(item, ast.JoinedStr) or (isinstance(item, ast.Name) and direct.dynamic_sql_names.get(item.id) == "f-string")
+                for expr in expressions for item in ast.walk(expr)
+            ) else "concaténation/formatage"
             summaries.append({"index": None, "name": None, "path_tainted": direct_path, "sql_tainted": direct_sql, "sql_constructed": direct_sql_constructed, "sql_kind": direct_sql_kind})
         if summaries:
             self.function_return_summaries[node.name] = summaries
