@@ -624,3 +624,73 @@ def test_detects_sql_injection_when_returned_query_uses_local_variable(tmp_path)
         "cursor.execute(build_query(user_input))\n",
     )
     assert "SQLI-001" in findings
+
+
+def test_detects_ssrf_through_instance_attribute_across_methods(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class RemoteClient:\n"
+        "    def __init__(self):\n"
+        "        self.url = request.args.get('url')\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "RemoteClient().fetch()\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_tainted_constructor_parameter_stored_on_instance(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\n"
+        "class RemoteClient:\n"
+        "    def __init__(self, url):\n"
+        "        self.url = url\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "RemoteClient(request.args.get('url')).fetch()\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_sql_injection_through_instance_attribute_across_methods(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "class Repository:\n"
+        "    def __init__(self, name):\n"
+        "        self.query = f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "    def search(self):\n"
+        "        cursor.execute(self.query)\n"
+        "Repository(user_input).search()\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_does_not_flag_safe_constant_instance_url(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\n"
+        "class RemoteClient:\n"
+        "    def __init__(self):\n"
+        "        self.url = 'https://api.example.com/status'\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "RemoteClient().fetch()\n",
+    )
+    assert "SSRF-001" not in findings
+
+
+def test_does_not_flag_safe_parameterized_sql_instance_attribute(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "class Repository:\n"
+        "    def __init__(self):\n"
+        "        self.query = 'SELECT * FROM users WHERE id = %s'\n"
+        "    def search(self, user_id):\n"
+        "        cursor.execute(self.query, (user_id,))\n"
+        "Repository().search(user_id)\n",
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
