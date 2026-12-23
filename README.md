@@ -3,6 +3,15 @@
 Analyseur statique de sécurité (SAST) pour les applications web **Python / Django / Flask**.
 Il lit votre code source sans l'exécuter et signale les failles courantes, avec sévérité, ligne et correctif recommandé.
 
+### Tableau de bord web
+
+Le tableau de bord local est disponible en anglais par défaut et en français. Utilisez le sélecteur EN / FR dans l'en-tête, ou ouvrez directement :
+
+- `http://127.0.0.1:5000/?lang=en`
+- `http://127.0.0.1:5000/?lang=fr`
+
+Les pages de détail conservent la langue du rapport enregistré par défaut, mais le paramètre `?lang=en` ou `?lang=fr` permet de la remplacer. Le tableau de bord reste en lecture seule et écoute uniquement sur `127.0.0.1`.
+
 ## Ce que SecuScan détecte
 
 | Règle | Sévérité | Faille |
