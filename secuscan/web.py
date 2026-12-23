@@ -179,7 +179,7 @@ _WEB_KEYS = (
     "findings_last_scans", "high_risk_scans", "history_title", "col_date", "col_target",
     "col_risk", "col_findings", "col_report", "view", "no_scans", "first_scan", "footer",
     "language", "search", "search_placeholder", "filter_risk", "risk_all",
-    "apply_filters", "clear_filters", "results_count",
+    "apply_filters", "clear_filters", "results_count", "no_filter_results",
 )
 
 
