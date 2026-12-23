@@ -930,3 +930,58 @@ def test_safe_constant_url_with_additional_http_clients_is_not_flagged(tmp_path)
         "    await aiohttp.request('GET', 'https://api.example.com/status')\n",
     )
     assert "SSRF-001" not in f
+
+
+def test_detects_ssrf_through_requests_session_variable(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\\n"
+        "import requests\\n"
+        "session = requests.Session()\\n"
+        "session.get(request.args.get('url'))\\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_httpx_client_variable_and_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\\n"
+        "import httpx\\n"
+        "client = httpx.Client()\\n"
+        "api = client\\n"
+        "api.request('GET', request.args.get('url'))\\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_aiohttp_session_variable(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\\n"
+        "import aiohttp\\n"
+        "session = aiohttp.ClientSession()\\n"
+        "session.get(url=request.args.get('url'))\\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_urllib3_pool_manager_variable(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\\n"
+        "import urllib3\\n"
+        "pool = urllib3.PoolManager()\\n"
+        "pool.request('GET', request.args.get('url'))\\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_does_not_flag_safe_http_session_url(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\\n"
+        "session = requests.Session()\\n"
+        "session.get('https://api.example.com/status')\\n",
+    )
+    assert "SSRF-001" not in findings
