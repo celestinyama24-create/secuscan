@@ -107,3 +107,29 @@ def test_does_not_flag_class_attribute_reassigned_to_non_client(tmp_path):
         "        return self.session.get(url)\n"
     )
     assert "SSRF-001" not in _rules(tmp_path, source)
+
+
+
+def test_detects_ssrf_through_class_level_client_in_classmethod(tmp_path):
+    source = (
+        "import requests\n"
+        "from flask import request\n"
+        "class Gateway:\n"
+        "    session = requests.Session()\n"
+        "    @classmethod\n"
+        "    def fetch(cls):\n"
+        "        return cls.session.get(request.args.get('url'))\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_does_not_leak_class_http_client_to_another_class(tmp_path):
+    source = (
+        "import requests\n"
+        "class TrustedGateway:\n"
+        "    session = requests.Session()\n"
+        "class UnrelatedGateway:\n"
+        "    def fetch(self, url):\n"
+        "        return self.session.get(url)\n"
+    )
+    assert "SSRF-001" not in _rules(tmp_path, source)
