@@ -600,3 +600,27 @@ def test_does_not_flag_safe_parameterized_query_return(tmp_path):
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
+
+
+def test_detects_ssrf_when_request_url_is_assigned_before_return(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "def get_url():\n"
+        "    candidate = request.args.get('url')\n"
+        "    return candidate\n"
+        "requests.get(get_url())\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_sql_injection_when_returned_query_uses_local_variable(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_query(name):\n"
+        "    query = f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "    return query\n"
+        "cursor.execute(build_query(user_input))\n",
+    )
+    assert "SQLI-001" in findings
