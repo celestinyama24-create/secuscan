@@ -501,7 +501,7 @@ def test_does_not_flag_upload_without_client_mime_check(tmp_path):
 def test_detects_sql_injection_with_str_format_inline(tmp_path):
     findings = _scan(
         tmp_path,
-        'cursor.execute("SELECT * FROM users WHERE name = {}".format(user_input))\\n',
+        'cursor.execute("SELECT * FROM users WHERE name = {}".format(user_input))\n',
     )
     assert "SQLI-002" in findings
 
@@ -509,9 +509,9 @@ def test_detects_sql_injection_with_str_format_inline(tmp_path):
 def test_detects_sql_injection_with_str_format_assigned_to_variable(tmp_path):
     findings = _scan(
         tmp_path,
-        "def search(user_input):\\n"
-        '    query = "SELECT * FROM users WHERE name = {}".format(user_input)\\n'
-        "    cursor.execute(query)\\n",
+        "def search(user_input):\n"
+        '    query = "SELECT * FROM users WHERE name = {}".format(user_input)\n'
+        "    cursor.execute(query)\n",
     )
     assert "SQLI-002" in findings
 
@@ -519,8 +519,8 @@ def test_detects_sql_injection_with_str_format_assigned_to_variable(tmp_path):
 def test_detects_sql_injection_with_format_map(tmp_path):
     findings = _scan(
         tmp_path,
-        'query = "SELECT * FROM users WHERE name = {name}".format_map(values)\\n'
-        "cursor.execute(query)\\n",
+        'query = "SELECT * FROM users WHERE name = {name}".format_map(values)\n'
+        "cursor.execute(query)\n",
     )
     assert "SQLI-002" in findings
 
@@ -528,6 +528,6 @@ def test_detects_sql_injection_with_format_map(tmp_path):
 def test_does_not_flag_static_sql_without_format_values(tmp_path):
     findings = _scan(
         tmp_path,
-        'cursor.execute("SELECT * FROM users WHERE active = 1".format())\\n',
+        'cursor.execute("SELECT * FROM users WHERE active = 1".format())\n',
     )
     assert "SQLI-002" not in findings
