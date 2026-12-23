@@ -985,3 +985,35 @@ def test_does_not_flag_safe_http_session_url(tmp_path):
         "session.get('https://api.example.com/status')\n",
     )
     assert "SSRF-001" not in findings
+
+def test_detects_ssrf_through_annotated_http_client_variable(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\\n"
+        "import requests\\n"
+        "session: requests.Session = requests.Session()\\n"
+        "session.get(request.args.get('url'))\\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_annotated_httpx_client_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\\n"
+        "import httpx\\n"
+        "client: httpx.Client = httpx.Client()\\n"
+        "api: httpx.Client = client\\n"
+        "api.request('GET', request.args.get('url'))\\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_safe_annotated_http_client_url_is_not_flagged(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\\n"
+        "session: requests.Session = requests.Session()\\n"
+        "session.get('https://api.example.com/status')\\n",
+    )
+    assert "SSRF-001" not in findings
