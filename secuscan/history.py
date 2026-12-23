@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,16 +18,24 @@ def default_history_dir() -> Path:
 def save_report(report: Dict[str, Any], history_dir: Path) -> str:
     """Enregistre un rapport JSON et retourne son identifiant de consultation."""
     history_dir = Path(history_dir).expanduser()
-    history_dir.mkdir(parents=True, exist_ok=True)
+    history_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "posix" and history_dir == default_history_dir():
+        # Les rapports peuvent contenir des chemins et des constats sensibles.
+        os.chmod(history_dir, 0o700)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     scan_id = f"{timestamp}-{uuid4().hex[:8]}"
     destination = history_dir / f"{scan_id}.json"
     temporary = history_dir / f".{scan_id}.tmp"
     try:
-        temporary.write_text(
-            json.dumps(report, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
+        payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+        permissions = 0o600 if os.name == "posix" else 0o666
+        descriptor = os.open(
+            str(temporary),
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+            permissions,
         )
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(payload)
         temporary.replace(destination)
     finally:
         if temporary.exists():

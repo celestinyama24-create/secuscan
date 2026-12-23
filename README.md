@@ -85,7 +85,7 @@ Le tableau de bord affiche les 20 dernières analyses de l'historique local, leu
 
 ## Historique des analyses
 
-Chaque analyse est automatiquement enregistrée au format JSON dans `~/.secuscan/history` (dans le profil de l'utilisateur). Les rapports restent sur la machine et ne sont pas envoyés à un service externe.
+Chaque analyse est automatiquement enregistrée au format JSON dans `~/.secuscan/history` (dans le profil de l'utilisateur). Les rapports restent sur la machine et ne sont pas envoyés à un service externe. Sous POSIX, le dossier d'historique par défaut est protégé en mode `700` et les rapports en mode `600` afin de limiter l'accès aux autres comptes locaux.
 
 ```bash
 # Afficher les analyses enregistrées

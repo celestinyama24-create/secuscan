@@ -1,9 +1,12 @@
 """Tests du stockage et de la consultation de l'historique."""
 import json
+import os
+import stat
+from pathlib import Path
 
 import pytest
 
-from secuscan.history import list_history, load_history, save_report
+from secuscan.history import default_history_dir, list_history, load_history, save_report
 
 
 def sample_report(target="demo"):
@@ -48,3 +51,14 @@ def test_load_history_rejects_path_traversal(tmp_path):
 def test_load_history_reports_missing_id(tmp_path):
     with pytest.raises(FileNotFoundError, match="introuvable"):
         load_history("missing", tmp_path)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Les permissions POSIX ne sont pas disponibles sur cette plateforme")
+def test_default_history_and_reports_are_private(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    history_dir = default_history_dir()
+    scan_id = save_report(sample_report(), history_dir)
+
+    assert stat.S_IMODE(history_dir.stat().st_mode) == 0o700
+    report_path = history_dir / f"{scan_id}.json"
+    assert stat.S_IMODE(report_path.stat().st_mode) == 0o600
