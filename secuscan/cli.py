@@ -12,6 +12,7 @@ from . import __version__
 from .i18n import localize_finding, normalize_language, translate
 from .dependency_audit import (
     DependencyAuditError,
+    find_locked_project_dirs,
     find_requirement_files,
     scan_dependencies,
 )
@@ -100,7 +101,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument(
         "--dependencies", action="store_true",
-        help="Auditer aussi les fichiers requirements*.txt avec pip-audit",
+        help="Auditer requirements et les lockfiles PEP 751 avec pip-audit",
     )
     parser.add_argument(
         "--fail-on", default="haute", choices=SEVERITY_ORDER + ("critical", "high", "medium", "low"),
@@ -175,8 +176,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.dependencies:
         requirement_files = find_requirement_files(root)
-        if not requirement_files:
-            print("Aucun fichier requirements*.txt trouvé ; audit des dépendances ignoré.", file=sys.stderr)
+        locked_projects = find_locked_project_dirs(root)
+        if not requirement_files and not locked_projects:
+            print("Aucun fichier de dépendances pris en charge trouvé ; audit ignoré.", file=sys.stderr)
         else:
             try:
                 dependency_result = scan_dependencies(root)

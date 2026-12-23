@@ -97,9 +97,10 @@ secuscan ./mon-projet --json --pdf rapport.pdf
 secuscan ./mon-projet --dependencies --fail-on moyenne
 ```
 
-SecuScan recherche récursivement les fichiers `requirements*.txt` et les audite avec `pip-audit`.
-L'audit interroge les bases publiques de vulnérabilités et nécessite une connexion Internet.
-Les dépendances du projet analysé ne sont pas installées ni exécutées par SecuScan.
+SecuScan recherche récursivement les fichiers `requirements*.txt` et les audite avec `pip-audit`. Il prend également en charge les fichiers de verrouillage standard PEP 751 (`pylock.*.toml`) via le mode `pip-audit --locked`.
+L'audit interroge les bases publiques de vulnérabilités et nécessite une connexion Internet. Les dépendances du projet analysé ne sont pas installées ni exécutées par SecuScan.
+
+Les fichiers `poetry.lock`, `Pipfile.lock` (Pipenv) et `uv.lock` ne sont pas lus directement par `pip-audit` et ne sont donc pas annoncés comme pris en charge. Pour ces gestionnaires, exportez les dépendances vers un fichier compatible `requirements.txt` avant l'audit.
 
 La sortie JSON produit un rapport versionné contenant la cible, la date UTC de génération, le nombre total de constats, leur répartition par sévérité, le niveau de risque le plus élevé observé et le détail des constats avec leurs correctifs. Le niveau de risque reprend la sévérité la plus élevée trouvée ; SecuScan ne calcule pas de score numérique arbitraire.
 
@@ -181,7 +182,7 @@ L'identifiant de chaque analyse est affiché après le scan. L'historique conser
 ## Limites connues
 
 - L'analyse du code repose sur des règles statiques ; elle ne réalise pas encore une analyse complète des flux de données (taint analysis).
-- Les fichiers pris en charge pour l'audit des dépendances sont actuellement les `requirements*.txt`. Les formats Poetry et Pipenv ne sont pas encore pris en charge.
+- L'audit des dépendances prend en charge `requirements*.txt` et les fichiers PEP 751 `pylock.*.toml`. Les formats natifs `poetry.lock`, `Pipfile.lock` et `uv.lock` ne sont pas pris en charge directement.
 - La sévérité DEP-001 est fixée à « haute » car le format JSON standard de pip-audit ne fournit pas toujours une sévérité CVSS exploitable. L'identifiant de vulnérabilité et les versions corrigées sont affichés lorsqu'ils sont disponibles.
 - Les constats doivent être vérifiés par un humain avant toute décision de mise en production.
 
