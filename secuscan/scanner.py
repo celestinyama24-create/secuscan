@@ -540,6 +540,20 @@ class _Visitor(ast.NodeVisitor):
                     "Appliquer une liste d'hôtes autorisés, valider le schéma et l'adresse résolue, bloquer les plages privées/métadonnées selon le besoin et contrôler les redirections.",
                 )
 
+        # Open redirect : une destination issue d'une requête est transmise à redirect().
+        if module in {"flask", "django.shortcuts"} and method == "redirect":
+            destination = node.args[0] if node.args else None
+            for keyword in node.keywords:
+                if keyword.arg in {"location", "url"}:
+                    destination = keyword.value
+                    break
+            if destination is not None and self._contains_request_path(destination):
+                self._flag(
+                    node, "REDIR-001", SEV_MEDIUM,
+                    "La destination d'une redirection dépend d'une donnée de requête ; une redirection vers un site externe non autorisé est possible.",
+                    "N'accepter que des chemins relatifs ou des destinations appartenant à une liste d'hôtes autorisés, et valider la destination avant la redirection.",
+                )
+
         # XXE : activation explicite des entités générales ou paramétriques SAX.
         if method == "setFeature" and len(node.args) >= 2:
             feature, enabled = node.args[0], node.args[1]
