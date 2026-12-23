@@ -179,7 +179,8 @@ def test_dashboard_paginates_all_history_and_preserves_filters(tmp_path):
     assert "/projects/project-24" in first_page
     assert "/projects/project-05" in first_page
     assert "/projects/project-04" not in first_page
-    assert 'aria-disabled="true">Précédent</a>' in first_page
+    assert '<span class="page-link" aria-disabled="true">Précédent</span>' in first_page
+    assert 'href="#"' not in first_page
     assert 'href="/?lang=fr&amp;page=2"' in first_page
 
     second = client.get("/?lang=fr&page=2")
@@ -188,7 +189,8 @@ def test_dashboard_paginates_all_history_and_preserves_filters(tmp_path):
     assert "/projects/project-04" in second_page
     assert "/projects/project-00" in second_page
     assert "/projects/project-05" not in second_page
-    assert 'aria-disabled="true">Suivant</a>' in second_page
+    assert '<span class="page-link" aria-disabled="true">Suivant</span>' in second_page
+    assert 'href="#"' not in second_page
 
     filtered = client.get("/?lang=fr&q=project&risk=critique&page=2")
     filtered_page = filtered.get_data(as_text=True)
