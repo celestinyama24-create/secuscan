@@ -146,3 +146,50 @@ def test_dynamic_sql_taint_survives_different_dynamic_branches(tmp_path):
         "    cursor.execute(query)\n"
     )
     assert {"SQLI-001", "SQLI-002"} & _rules(tmp_path, source)
+
+
+def test_request_taint_reaches_ssrf_sink_through_local_helper(tmp_path):
+    source = (
+        "from flask import request\n"
+        "import requests\n"
+        "def fetch_url(url):\n"
+        "    requests.get(url)\n"
+        "def view():\n"
+        "    target = request.args.get('url')\n"
+        "    fetch_url(target)\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_request_taint_reaches_path_sink_through_local_helper(tmp_path):
+    source = (
+        "from flask import request\n"
+        "def read_path(path):\n"
+        "    return open(path).read()\n"
+        "def view():\n"
+        "    target = request.args.get('file')\n"
+        "    return read_path(target)\n"
+    )
+    assert "PATH-001" in _rules(tmp_path, source)
+
+
+def test_dynamic_sql_reaches_sql_sink_through_local_helper(tmp_path):
+    source = (
+        "def run_statement(query):\n"
+        "    cursor.execute(query)\n"
+        "def search(name):\n"
+        '    query = f"SELECT * FROM users WHERE name = {name}"\n'
+        "    run_statement(query)\n"
+    )
+    assert "SQLI-002" in _rules(tmp_path, source)
+
+
+def test_safe_argument_does_not_trigger_local_helper_summary(tmp_path):
+    source = (
+        "import requests\n"
+        "def fetch_url(url):\n"
+        "    requests.get(url)\n"
+        "def view():\n"
+        "    fetch_url('https://example.com')\n"
+    )
+    assert "SSRF-001" not in _rules(tmp_path, source)

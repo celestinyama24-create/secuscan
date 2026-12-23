@@ -96,6 +96,59 @@ class _Visitor(ast.NodeVisitor):
         self.upload_file_names: set[str] = set()
         self.uploaded_files_collection_names: set[str] = set()
         self.unsafe_upload_filename_names: set[str] = set()
+        # Résumés prudents des sinks atteignables par les paramètres des fonctions locales.
+        self.function_taint_summaries: dict[str, list[dict[str, object]]] = {}
+
+    def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
+        """Prépare les imports et les résumés locaux avant l'analyse du module."""
+        # Les imports de premier niveau doivent être connus même si une fonction
+        # est déclarée avant eux dans le fichier.
+        for statement in node.body:
+            if isinstance(statement, (ast.Import, ast.ImportFrom)):
+                self.visit(statement)
+        for statement in node.body:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self._summarize_function_parameters(statement)
+        self.generic_visit(node)
+
+    def _summarize_function_parameters(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        """Repère les paramètres qui atteignent directement un sink de sécurité."""
+        arguments = (
+            list(node.args.posonlyargs) + list(node.args.args)
+            + list(node.args.kwonlyargs)
+        )
+        summaries: list[dict[str, object]] = []
+        for index, argument in enumerate(arguments):
+            path_probe = _Visitor(self.filename, ScanResult())
+            path_probe.module_aliases = self.module_aliases.copy()
+            path_probe.imported_names = self.imported_names.copy()
+            path_probe.untrusted_path_names.add(argument.arg)
+            for statement in node.body:
+                path_probe.visit(statement)
+            path_findings = [
+                finding for finding in path_probe.result.findings
+                if finding.rule in {"SSRF-001", "PATH-001", "REDIR-001"}
+            ]
+
+            sql_probe = _Visitor(self.filename, ScanResult())
+            sql_probe.module_aliases = self.module_aliases.copy()
+            sql_probe.imported_names = self.imported_names.copy()
+            sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
+            for statement in node.body:
+                sql_probe.visit(statement)
+            sql_findings = [
+                finding for finding in sql_probe.result.findings
+                if finding.rule in {"SQLI-001", "SQLI-002"}
+            ]
+            if path_findings or sql_findings:
+                summaries.append({
+                    "index": index,
+                    "name": argument.arg,
+                    "path_findings": path_findings,
+                    "sql_findings": sql_findings,
+                })
+        if summaries:
+            self.function_taint_summaries[node.name] = summaries
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -571,6 +624,31 @@ class _Visitor(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         func = node.func
         module, method = self._call_target(func)
+
+        # Une fonction locale peut transmettre un paramètre à un sink.
+        # Le signal n'est propagé que si l'argument réel est lui-même contaminé.
+        if module is None and method in self.function_taint_summaries:
+            for summary in self.function_taint_summaries[method]:
+                index = summary["index"]
+                parameter_name = summary["name"]
+                argument = node.args[index] if index < len(node.args) else None
+                if argument is None:
+                    argument = next(
+                        (keyword.value for keyword in node.keywords if keyword.arg == parameter_name),
+                        None,
+                    )
+                if argument is None:
+                    continue
+                if self._contains_request_path(argument):
+                    for finding in summary["path_findings"]:
+                        self._flag(node, finding.rule, finding.severity, finding.message, finding.fix)
+                is_dynamic_sql = (
+                    (isinstance(argument, ast.Name) and argument.id in self.dynamic_sql_names)
+                    or _sql_expression_kind(argument) is not None
+                )
+                if is_dynamic_sql:
+                    for finding in summary["sql_findings"]:
+                        self._flag(node, finding.rule, finding.severity, finding.message, finding.fix)
         self._check_untrusted_file_path(node, module, method)
 
         # SSRF : une URL issue d'une requête est transmise directement à un client HTTP.
