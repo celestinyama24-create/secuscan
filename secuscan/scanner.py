@@ -693,7 +693,8 @@ class _Visitor(ast.NodeVisitor):
             if isinstance(base, ast.Name)
             and self.class_aliases.get(base.id, base.id) in self.class_methods
         ]
-        self.class_mro[node.name] = self._compute_class_mro(node.name, self.class_bases[node.name])\n        parent_class = self.class_bases[node.name][0] if self.class_bases[node.name] else None
+        self.class_mro[node.name] = self._compute_class_mro(node.name, self.class_bases[node.name])
+        parent_class = self.class_bases[node.name][0] if self.class_bases[node.name] else None
         direct_path: set[str] = set()
         path_params: dict[str, set[int]] = {}
         direct_sql: dict[str, str] = {}
