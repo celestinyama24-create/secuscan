@@ -218,7 +218,14 @@ class _Visitor(ast.NodeVisitor):
                 for expr in expressions
             )
             if path_tainted or sql_tainted:
-                sql_kind = "f-string" if any(isinstance(item, ast.JoinedStr) for expr in expressions for item in ast.walk(expr)) else "concaténation/formatage"
+                sql_kind = "f-string" if (
+                    any(isinstance(item, ast.JoinedStr) for expr in expressions for item in ast.walk(expr))
+                    or any(
+                        isinstance(item, ast.Call) and isinstance(item.func, ast.Name)
+                        and any(summary.get("sql_kind") == "f-string" for summary in self.function_return_summaries.get(item.func.id, []))
+                        for expr in expressions for item in ast.walk(expr)
+                    )
+                ) else "concaténation/formatage"
                 summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted, "sql_constructed": sql_constructed, "sql_kind": sql_kind})
         direct = _Visitor(self.filename, ScanResult())
         direct.module_aliases = self.module_aliases.copy()
