@@ -105,6 +105,7 @@ class _Visitor(ast.NodeVisitor):
         # Résumés par classe et état par instance (les alias partagent une identité canonique).
         self.class_methods: dict[str, dict[str, ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         self.class_bases: dict[str, list[str]] = {}
+        self.class_mro: dict[str, list[str]] = {}
         self.class_aliases: dict[str, str] = {}
         self._active_class: str | None = None
         self.class_direct_path_attrs: dict[str, set[str]] = {}
@@ -646,6 +647,35 @@ class _Visitor(ast.NodeVisitor):
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:  # noqa: N802
         self.visit_FunctionDef(node)  # type: ignore[arg-type]
 
+    def _compute_class_mro(self, class_name: str, bases: list[str]) -> list[str]:
+        """Calcule une MRO C3 pour respecter l'ordre de résolution Python."""
+        sequences = [list(self.class_mro.get(base, [base])) for base in bases]
+        sequences.append(list(bases))
+        result = [class_name]
+        while any(sequences):
+            sequences = [sequence for sequence in sequences if sequence]
+            candidate = next(
+                (
+                    sequence[0]
+                    for sequence in sequences
+                    if all(sequence[0] not in other[1:] for other in sequences)
+                ),
+                None,
+            )
+            if candidate is None:
+                # Une hiérarchie incohérente ne doit pas inventer un ordre :
+                # conserver un parcours déterministe et prudent.
+                for sequence in sequences:
+                    for item in sequence:
+                        if item not in result:
+                            result.append(item)
+                break
+            result.append(candidate)
+            for sequence in sequences:
+                if sequence and sequence[0] == candidate:
+                    sequence.pop(0)
+        return result
+
     def visit_ClassDef(self, node: ast.ClassDef) -> None:  # noqa: N802
         for decorator in node.decorator_list:
             self.visit(decorator)
@@ -663,7 +693,7 @@ class _Visitor(ast.NodeVisitor):
             if isinstance(base, ast.Name)
             and self.class_aliases.get(base.id, base.id) in self.class_methods
         ]
-        parent_class = self.class_bases[node.name][0] if self.class_bases[node.name] else None
+        self.class_mro[node.name] = self._compute_class_mro(node.name, self.class_bases[node.name])\n        parent_class = self.class_bases[node.name][0] if self.class_bases[node.name] else None
         direct_path: set[str] = set()
         path_params: dict[str, set[int]] = {}
         direct_sql: dict[str, str] = {}
