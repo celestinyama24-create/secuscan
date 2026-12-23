@@ -157,3 +157,19 @@ def test_dashboard_filter_controls_are_translated(tmp_path):
     ):
         page = client.get(f"/?lang={language}").get_data(as_text=True)
         assert expected in page
+
+
+
+def test_dashboard_returns_404_for_malformed_history_report(tmp_path):
+    import json
+
+    (tmp_path / "malformed.json").write_text(
+        json.dumps({
+            "tool": "secuscan",
+            "summary": [],
+            "findings": [],
+        }),
+        encoding="utf-8",
+    )
+    response = create_app(tmp_path).test_client().get("/scan/malformed")
+    assert response.status_code == 404
