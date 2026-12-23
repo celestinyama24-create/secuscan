@@ -84,6 +84,15 @@ def test_history_ignores_foreign_and_malformed_reports(tmp_path):
         }),
         encoding="utf-8",
     )
+    (tmp_path / "bad-target.json").write_text(
+        json.dumps({
+            "tool": "secuscan",
+            "target": [],
+            "summary": {"total_findings": 0, "risk_level": "aucun"},
+            "findings": [],
+        }),
+        encoding="utf-8",
+    )
     valid_id = save_report(sample_report("valid-project"), tmp_path)
 
     entries = list_history(tmp_path)
