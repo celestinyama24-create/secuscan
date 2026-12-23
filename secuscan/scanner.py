@@ -52,7 +52,7 @@ def _has_database_url_credentials(value: str) -> bool:
 
 
 SECRET_NAMES = re.compile(
-    r"^(password|passwd|db_password|database_password|secret|secret_key|client_secret|jwt_secret|"
+    r"^(password|passwd|db_password|database_password|secret|secret_key|secret_cookie_key|cookie_secret|csrf_secret|oauth_secret|client_secret|jwt_secret|"
     r"api[_-]?key|apikey|access_key|aws_secret_access_key|secret_access_key|"
     r"access_token|auth_token|refresh_token|bearer_token|private[_-]?key|"
     r"signing_key|encryption_key|session_key)$",
@@ -123,6 +123,28 @@ class _Visitor(ast.NodeVisitor):
                     "Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).",
                 )
 
+    def _check_debug_assignment(self, target: ast.AST, value: ast.AST, node: ast.AST) -> None:
+        """Repère les paramètres DEBUG explicitement activés dans le code."""
+        if not isinstance(value, ast.Constant) or value.value is not True:
+            return
+        name = None
+        if isinstance(target, ast.Name):
+            name = target.id
+        elif isinstance(target, ast.Attribute):
+            name = target.attr
+        elif (
+            isinstance(target, ast.Subscript)
+            and isinstance(target.slice, ast.Constant)
+            and isinstance(target.slice.value, str)
+        ):
+            name = target.slice.value
+        if name == "DEBUG":
+            self._flag(
+                node, "CFG-001", SEV_MEDIUM,
+                "Le paramètre DEBUG est explicitement activé ; cela peut exposer des informations sensibles si cette configuration est utilisée en production.",
+                "Désactiver DEBUG dans les paramètres de production et vérifier que la configuration de déploiement remplace bien les valeurs de développement.",
+            )
+
     def _check_secret_mapping_entry(self, key: ast.AST, value: ast.AST, node: ast.AST) -> None:
         if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
             return
@@ -150,6 +172,7 @@ class _Visitor(ast.NodeVisitor):
         for key, value in zip(node.keys, node.values):
             if key is not None:
                 self._check_secret_mapping_entry(key, value, node)
+                self._check_debug_assignment(key, value, node)
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
@@ -195,6 +218,7 @@ class _Visitor(ast.NodeVisitor):
                     self.static_template_names.discard(target.id)
                     self.unsafe_template_names.discard(target.id)
             self._check_secret_assignment(target, node.value, node)
+            self._check_debug_assignment(target, node.value, node)
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:  # noqa: N802
@@ -237,6 +261,7 @@ class _Visitor(ast.NodeVisitor):
                     self.static_template_names.discard(name)
                     self.unsafe_template_names.discard(name)
             self._check_secret_assignment(node.target, node.value, node)
+            self._check_debug_assignment(node.target, node.value, node)
         self.generic_visit(node)
 
     def _scope_snapshot(self) -> dict[str, object]:
@@ -582,11 +607,22 @@ class _Visitor(ast.NodeVisitor):
                     "verify=False désactive la vérification du certificat TLS.",
                     "Garder verify=True et configurer correctement les certificats si nécessaire.",
                 )
-            if kw.arg == "debug" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+            is_config_update = (
+                isinstance(func, ast.Attribute)
+                and func.attr == "update"
+                and isinstance(func.value, ast.Attribute)
+                and func.value.attr == "config"
+            )
+            if (
+                kw.arg == "debug"
+                and isinstance(kw.value, ast.Constant)
+                and kw.value.value is True
+                and (method == "run" or is_config_update)
+            ):
                 self._flag(
-                    node, "CFG-001", SEV_HIGH,
-                    "debug=True peut exposer des informations sensibles et un débogueur dangereux.",
-                    "Désactiver le mode debug en production.",
+                    node, "CFG-001", SEV_MEDIUM,
+                    "Le mode debug est explicitement activé ; cela peut exposer des informations sensibles si cette configuration est utilisée en production.",
+                    "Désactiver DEBUG dans les paramètres de production et vérifier la configuration effective au déploiement.",
                 )
 
         if module is None and isinstance(func, ast.Name) and method in {"eval", "exec"}:
