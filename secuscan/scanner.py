@@ -413,7 +413,7 @@ class _Visitor(ast.NodeVisitor):
 
     def _contains_request_path(self, node: ast.AST) -> bool:
         """Repère une donnée de requête directe ou propagée par une variable."""
-        request_fields = {"args", "form", "values", "GET", "POST", "FILES"}
+        request_fields = {"args", "form", "values", "GET", "POST", "FILES", "json", "body", "data", "headers", "COOKIES"}
         for item in ast.walk(node):
             if isinstance(item, ast.Name) and item.id in self.untrusted_path_names:
                 return True
@@ -463,6 +463,22 @@ class _Visitor(ast.NodeVisitor):
                 "Valider le nom de fichier, résoudre le chemin avec pathlib.Path.resolve(), puis vérifier qu'il reste dans le répertoire autorisé avant toute lecture ou écriture.",
             )
 
+    def _is_external_entity_feature(self, node: ast.AST) -> bool:
+        """Reconnaît les options SAX qui activent les entités XML externes."""
+        feature_names = {"feature_external_ges", "feature_external_pes"}
+        feature_urls = {
+            "http://xml.org/sax/features/external-general-entities",
+            "http://xml.org/sax/features/external-parameter-entities",
+        }
+        if isinstance(node, ast.Name):
+            imported = self.imported_names.get(node.id, node.id)
+            return imported.rsplit(".", 1)[-1] in feature_names
+        if isinstance(node, ast.Attribute):
+            return node.attr in feature_names
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value in feature_urls
+        return False
+
     def _uses_client_upload_mime(self, node: ast.AST) -> bool:
         """Repère une décision conditionnelle fondée sur le MIME déclaré par le client."""
         for item in ast.walk(node):
@@ -487,6 +503,40 @@ class _Visitor(ast.NodeVisitor):
         func = node.func
         module, method = self._call_target(func)
         self._check_untrusted_file_path(node, module, method)
+
+        # SSRF : une URL issue d'une requête est transmise directement à un client HTTP.
+        if module in {"requests", "httpx"} and method in {
+            "get", "post", "put", "patch", "delete", "head", "options", "request"
+        }:
+            url_expression = None
+            if method == "request":
+                url_expression = node.args[1] if len(node.args) > 1 else None
+            else:
+                url_expression = node.args[0] if node.args else None
+            for keyword in node.keywords:
+                if keyword.arg == "url":
+                    url_expression = keyword.value
+                    break
+            if url_expression is not None and self._contains_request_path(url_expression):
+                self._flag(
+                    node, "SSRF-001", SEV_HIGH,
+                    "Une URL contrôlée par une donnée de requête est transmise à un client HTTP ; une requête vers un service interne ou une adresse non prévue est possible.",
+                    "Appliquer une liste d'hôtes autorisés, valider le schéma et l'adresse résolue, bloquer les plages privées/métadonnées selon le besoin et contrôler les redirections.",
+                )
+
+        # XXE : activation explicite des entités générales ou paramétriques SAX.
+        if method == "setFeature" and len(node.args) >= 2:
+            feature, enabled = node.args[0], node.args[1]
+            if (
+                self._is_external_entity_feature(feature)
+                and isinstance(enabled, ast.Constant)
+                and enabled.value is True
+            ):
+                self._flag(
+                    node, "XXE-001", SEV_HIGH,
+                    "Le parseur XML active les entités externes SAX ; un document XML non fiable peut provoquer une lecture de ressources locales ou des requêtes externes.",
+                    "Désactiver les entités externes et utiliser un parseur durci, par exemple defusedxml, pour traiter les documents non fiables.",
+                )
 
         if (
             isinstance(func, ast.Attribute)
