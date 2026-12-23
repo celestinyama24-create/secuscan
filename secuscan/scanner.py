@@ -709,6 +709,8 @@ class _Visitor(ast.NodeVisitor):
                 argument = call.args[index] if index < len(call.args) else None
                 if argument is None:
                     params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
+                    if params and params[0].arg in {"self", "cls"}:
+                        params = params[1:]
                     if index < len(params):
                         argument = next((kw.value for kw in call.keywords if kw.arg == params[index].arg), None)
                 if argument is not None and self._contains_request_path(argument):
@@ -718,9 +720,11 @@ class _Visitor(ast.NodeVisitor):
                 argument = call.args[index] if index < len(call.args) else None
                 if argument is None:
                     params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
+                    if params and params[0].arg in {"self", "cls"}:
+                        params = params[1:]
                     if index < len(params):
                         argument = next((kw.value for kw in call.keywords if kw.arg == params[index].arg), None)
-                if argument is not None and (self._contains_dynamic_sql(argument) or self._contains_request_path(argument) or _sql_expression_kind(argument)):
+                if argument is not None and (not isinstance(argument, ast.Constant) or self._contains_dynamic_sql(argument) or self._contains_request_path(argument) or _sql_expression_kind(argument)):
                     sql_attrs[attr] = kind
         return path_attrs, sql_attrs
 
