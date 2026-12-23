@@ -147,3 +147,33 @@ def test_detects_ssrf_through_class_qualified_http_client(tmp_path):
         "        return Gateway.session.get(request.args.get('url'))\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
+
+
+
+def test_detects_ssrf_through_inherited_class_http_client(tmp_path):
+    source = (
+        "import requests\\n"
+        "from flask import request\\n"
+        "class BaseGateway:\\n"
+        "    session = requests.Session()\\n"
+        "class ChildGateway(BaseGateway):\\n"
+        "    @staticmethod\\n"
+        "    def fetch():\\n"
+        "        return ChildGateway.session.get(request.args.get('url'))\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_child_class_can_override_inherited_http_client(tmp_path):
+    source = (
+        "import requests\\n"
+        "from flask import request\\n"
+        "class BaseGateway:\\n"
+        "    session = requests.Session()\\n"
+        "class ChildGateway(BaseGateway):\\n"
+        "    session = object()\\n"
+        "    @staticmethod\\n"
+        "    def fetch():\\n"
+        "        return ChildGateway.session.get(request.args.get('url'))\\n"
+    )
+    assert "SSRF-001" not in _rules(tmp_path, source)
