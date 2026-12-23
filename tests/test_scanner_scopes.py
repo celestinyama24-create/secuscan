@@ -197,31 +197,31 @@ def test_safe_argument_does_not_trigger_local_helper_summary(tmp_path):
 
 def test_request_taint_reaches_sink_through_chained_local_helpers(tmp_path):
     source = (
-        "from flask import request\\n"
-        "import requests\\n"
-        "def outer(url):\\n"
-        "    middle(url)\\n"
-        "def middle(url):\\n"
-        "    fetch(url)\\n"
-        "def fetch(url):\\n"
-        "    requests.get(url)\\n"
-        "def view():\\n"
-        "    target = request.args.get('url')\\n"
-        "    outer(target)\\n"
+        "from flask import request\n"
+        "import requests\n"
+        "def outer(url):\n"
+        "    middle(url)\n"
+        "def middle(url):\n"
+        "    fetch(url)\n"
+        "def fetch(url):\n"
+        "    requests.get(url)\n"
+        "def view():\n"
+        "    target = request.args.get('url')\n"
+        "    outer(target)\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
 
 def test_dynamic_sql_taint_reaches_sink_through_chained_local_helpers(tmp_path):
     source = (
-        "def outer(query):\\n"
-        "    middle(query)\\n"
-        "def middle(query):\\n"
-        "    execute_statement(query)\\n"
-        "def execute_statement(query):\\n"
-        "    cursor.execute(query)\\n"
-        "def search(name):\\n"
-        '    query = f"SELECT * FROM users WHERE name = {name}"\\n'
-        "    outer(query)\\n"
+        "def outer(query):\n"
+        "    middle(query)\n"
+        "def middle(query):\n"
+        "    execute_statement(query)\n"
+        "def execute_statement(query):\n"
+        "    cursor.execute(query)\n"
+        "def search(name):\n"
+        '    query = f"SELECT * FROM users WHERE name = {name}"\n'
+        "    outer(query)\n"
     )
     assert "SQLI-002" in _rules(tmp_path, source)
