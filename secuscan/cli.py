@@ -44,20 +44,26 @@ def _print_text(result, language: str = "en") -> None:
     )
     print(translate("cli.total", language, count=len(result.findings), summary=summary))
 
-def _print_history(history_dir: Path) -> None:
+def _print_history(history_dir: Path, language: str = "en") -> None:
     entries = list_history(history_dir)
     if not entries:
-        print(f"Aucune analyse enregistrée dans : {history_dir}")
+        print(translate("cli.history_empty", language, directory=history_dir))
         return
-    print(f"Historique SecuScan — {len(entries)} analyse(s)")
-    print(f"Répertoire : {history_dir}")
+    print(translate("cli.history_title", language, count=len(entries)))
+    print(translate("cli.history_directory", language, directory=history_dir))
     print()
     for entry in entries:
+        severity = entry["risk_level"]
+        severity_label = translate("severity." + severity, language)
+        if severity == "aucun":
+            severity_label = translate("risk.none", language)
+        elif severity not in {"critique", "haute", "moyenne", "faible", "info"}:
+            severity_label = str(severity)
         print(
             f"{entry['id']} | {entry['generated_at']} | "
-            f"{entry['risk_level']} | {entry['total_findings']} constat(s)"
+            f"{severity_label} | {entry['total_findings']} finding(s)"
         )
-        print(f"    Cible : {entry['target']}")
+        print("    " + translate("cli.history_target", language, target=entry["target"]))
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -148,12 +154,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             parser.error("Les commandes d'historique ne se combinent pas avec les options d'analyse.")
         try:
             if args.history:
-                _print_history(args.history_dir.expanduser())
+                _print_history(args.history_dir.expanduser(), args.language)
             else:
                 report = load_history(args.show_history, args.history_dir)
                 print(json.dumps(report, ensure_ascii=False, indent=2))
         except (OSError, ValueError) as exc:
-            print(f"Erreur d'historique : {exc}", file=sys.stderr)
+            print(translate("cli.history_error", args.language, error=exc), file=sys.stderr)
             return EXIT_ERROR
         return EXIT_CLEAN
 
@@ -202,11 +208,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             scan_id = save_report(payload, args.history_dir)
             print(
-                f"Analyse enregistrée dans l'historique (ID : {scan_id}).",
+                translate("cli.history_saved", args.language, scan_id=scan_id),
                 file=sys.stderr,
             )
         except OSError as exc:
-            print(f"Impossible d'enregistrer l'historique : {exc}", file=sys.stderr)
+            print(translate("cli.history_save_error", args.language, error=exc), file=sys.stderr)
             return EXIT_ERROR
 
     if args.sarif:
