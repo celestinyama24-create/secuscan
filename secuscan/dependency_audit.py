@@ -14,6 +14,13 @@ class DependencyAuditError(RuntimeError):
     """Erreur d'exécution ou de lecture de pip-audit."""
 
 
+_EXCLUDED = {".git", ".venv", "venv", "node_modules", "__pycache__"}
+
+
+def _inside_excluded_directory(path: Path) -> bool:
+    return any(part.lower() in _EXCLUDED for part in path.parts)
+
+
 def find_requirement_files(root: Path) -> List[Path]:
     """Trouve les fichiers requirements*.txt sans parcourir les environnements virtuels."""
     root = Path(root)
@@ -23,21 +30,31 @@ def find_requirement_files(root: Path) -> List[Path]:
         candidates = sorted(root.rglob("requirements*.txt"))
     else:
         candidates = []
-
-    excluded = {".git", ".venv", "venv", "node_modules", "__pycache__"}
-    return [
-        path for path in candidates
-        if not any(part.lower() in excluded for part in path.parts)
-    ]
+    return [path for path in candidates if not _inside_excluded_directory(path)]
 
 
-def audit_requirements_file(path: Path, result: ScanResult, timeout: int = 120) -> None:
-    """Exécute pip-audit sur un fichier requirements et convertit les vulnérabilités."""
-    command = [
-        sys.executable, "-m", "pip_audit",
-        "--requirement", str(path),
-        "--format", "json",
-    ]
+def find_locked_project_dirs(root: Path) -> List[Path]:
+    """Trouve les projets Poetry et PEP 751 pris en charge par pip-audit --locked.
+
+    pip-audit prend en charge pyproject.toml (avec poetry.lock) et pylock.*.toml.
+    Les fichiers Pipenv/Pipfile.lock et uv.lock ne sont pas interprétés directement.
+    """
+    root = Path(root)
+    search_root = root.parent if root.is_file() else root
+    if not search_root.is_dir():
+        return []
+
+    projects = set()
+    for lockfile in search_root.rglob("poetry.lock"):
+        if not _inside_excluded_directory(lockfile) and (lockfile.parent / "pyproject.toml").is_file():
+            projects.add(lockfile.parent)
+    for lockfile in search_root.rglob("pylock.*.toml"):
+        if not _inside_excluded_directory(lockfile):
+            projects.add(lockfile.parent)
+    return sorted(projects)
+
+
+def _run_pip_audit(command: list[str], source: Path, timeout: int) -> dict:
     try:
         completed = subprocess.run(
             command, capture_output=True, text=True, timeout=timeout, check=False
@@ -48,23 +65,26 @@ def audit_requirements_file(path: Path, result: ScanResult, timeout: int = 120) 
         ) from exc
     except subprocess.TimeoutExpired as exc:
         raise DependencyAuditError(
-            f"L'audit des dépendances a dépassé {timeout} secondes : {path}"
+            f"L'audit des dépendances a dépassé {timeout} secondes : {source}"
         ) from exc
 
     # pip-audit renvoie 1 lorsqu'il trouve des vulnérabilités ; son JSON reste exploitable.
     if completed.returncode not in (0, 1):
         detail = (completed.stderr or completed.stdout or "Erreur inconnue").strip()
-        raise DependencyAuditError(f"pip-audit a échoué pour {path} : {detail}")
-
+        raise DependencyAuditError(f"pip-audit a échoué pour {source} : {detail}")
     try:
         payload = json.loads(completed.stdout or "{}")
     except json.JSONDecodeError as exc:
         raise DependencyAuditError(
-            f"Réponse JSON invalide de pip-audit pour {path}."
+            f"Réponse JSON invalide de pip-audit pour {source}."
         ) from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("dependencies", []), list):
+        raise DependencyAuditError(f"Structure JSON inattendue de pip-audit pour {source}.")
+    return payload
 
-    dependencies = payload.get("dependencies", [])
-    for dependency in dependencies:
+
+def _add_vulnerabilities(payload: dict, source: Path, result: ScanResult) -> None:
+    for dependency in payload.get("dependencies", []):
         package = dependency.get("name", "paquet inconnu")
         version = dependency.get("version", "version inconnue")
         for vulnerability in dependency.get("vulns", []):
@@ -76,15 +96,34 @@ def audit_requirements_file(path: Path, result: ScanResult, timeout: int = 120) 
             if description:
                 message += f" {description}"
             result.add(
-                str(path), 0, "DEP-001", SEV_HIGH, message,
+                str(source), 0, "DEP-001", SEV_HIGH, message,
                 f"Mettre à jour {package} vers : {fix_text}. Vérifier la compatibilité avant déploiement.",
             )
 
 
+def audit_requirements_file(path: Path, result: ScanResult, timeout: int = 120) -> None:
+    """Audite un fichier requirements."""
+    command = [
+        sys.executable, "-m", "pip_audit",
+        "--requirement", str(path), "--format", "json",
+    ]
+    _add_vulnerabilities(_run_pip_audit(command, path, timeout), path, result)
+
+
+def audit_locked_project(project_dir: Path, result: ScanResult, timeout: int = 120) -> None:
+    """Audite les fichiers de verrouillage reconnus dans un projet local."""
+    command = [
+        sys.executable, "-m", "pip_audit",
+        "--locked", "--format", "json", str(project_dir),
+    ]
+    _add_vulnerabilities(_run_pip_audit(command, project_dir, timeout), project_dir, result)
+
+
 def scan_dependencies(root: Path) -> ScanResult:
-    """Audite tous les fichiers requirements*.txt trouvés sous root."""
+    """Audite les requirements et les lockfiles Poetry/PEP 751 trouvés sous root."""
     result = ScanResult()
-    files = find_requirement_files(Path(root))
-    for requirements_file in files:
+    for requirements_file in find_requirement_files(Path(root)):
         audit_requirements_file(requirements_file, result)
+    for project_dir in find_locked_project_dirs(Path(root)):
+        audit_locked_project(project_dir, result)
     return result
