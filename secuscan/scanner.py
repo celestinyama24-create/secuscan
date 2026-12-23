@@ -738,6 +738,36 @@ class _Visitor(ast.NodeVisitor):
         for statement in node.body:
             if statement not in methods:
                 self.visit(statement)
+        # Résout les clients HTTP construits dans __init__ pour analyser les
+        # appels effectués depuis les méthodes de la même classe.
+        if initializer is not None:
+            for statement in initializer.body:
+                for candidate in ast.walk(statement):
+                    if isinstance(candidate, ast.Assign):
+                        targets = candidate.targets
+                        value = candidate.value
+                    elif isinstance(candidate, ast.AnnAssign):
+                        targets = [candidate.target]
+                        value = candidate.value
+                    else:
+                        continue
+                    if value is None:
+                        continue
+                    for target in targets:
+                        if not (
+                            isinstance(target, ast.Attribute)
+                            and isinstance(target.value, ast.Name)
+                            and target.value.id in {"self", "cls"}
+                        ):
+                            continue
+                        client_type = self._http_client_type(value)
+                        if not client_type and isinstance(value, ast.Attribute):
+                            client_type = self.http_client_attrs.get(ast.unparse(value))
+                        attribute_key = ast.unparse(target)
+                        if client_type:
+                            self.http_client_attrs[attribute_key] = client_type
+                        else:
+                            self.http_client_attrs.pop(attribute_key, None)
         # Les méthodes sont visitées sans contamination globale : leur analyse
         # contextuelle sera déclenchée à l'appel d'une instance précise.
         for method_node in methods:
