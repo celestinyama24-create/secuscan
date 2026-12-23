@@ -111,3 +111,12 @@ def test_dynamic_secret_name_is_preserved_in_new_locales():
     }
     assert "API_KEY" in localize_finding(finding, "es")["message"]
     assert "API_KEY" in localize_finding(finding, "de")["message"]
+
+
+def test_every_security_rule_has_spanish_and_german_text():
+    from secuscan.i18n import RULE_TEXT_EN
+    from secuscan.i18n_extra import RULE_TRANSLATIONS
+
+    expected = set(RULE_TEXT_EN)
+    assert set(RULE_TRANSLATIONS["es"]) == expected
+    assert set(RULE_TRANSLATIONS["de"]) == expected
