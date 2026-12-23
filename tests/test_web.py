@@ -190,11 +190,12 @@ def test_dashboard_paginates_all_history_and_preserves_filters(tmp_path):
     assert "/projects/project-05" not in second_page
     assert 'aria-disabled="true">Suivant</a>' in second_page
 
-    filtered = client.get("/?lang=fr&q=project-00&risk=critique&page=2")
+    filtered = client.get("/?lang=fr&q=project&risk=critique&page=2")
     filtered_page = filtered.get_data(as_text=True)
-    assert "Page 1 sur 1 · 1 analyses" in filtered_page
-    assert "/projects/project-00" in filtered_page
-    assert "risk=critique" in filtered_page
+    assert "Page 2 sur 2 · 25 analyses" in filtered_page
+    assert "/projects/project-04" in filtered_page
+    assert "/projects/project-24" not in filtered_page
+    assert 'href="/?lang=fr&amp;q=project&amp;risk=critique&amp;page=1"' in filtered_page
 
 
 def test_dashboard_pagination_handles_invalid_and_out_of_range_pages(tmp_path):
