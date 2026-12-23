@@ -744,6 +744,20 @@ class _Visitor(ast.NodeVisitor):
             and self.module_aliases.get(node.func.value.id, node.func.value.id) == "pathlib"
         )
 
+    def _resolve_class_method_owner(self, class_name: str, method_name: str, seen: set[str] | None = None):
+        visited = set() if seen is None else seen
+        if class_name in visited:
+            return None, None
+        visited.add(class_name)
+        method = self.class_methods.get(class_name, {}).get(method_name)
+        if method is not None:
+            return method, class_name
+        for base in self.class_bases.get(class_name, []):
+            method, owner = self._resolve_class_method_owner(base, method_name, visited)
+            if method is not None:
+                return method, owner
+        return None, None
+
     def _resolve_class_method(self, class_name: str, method_name: str, seen: set[str] | None = None):
         visited = set() if seen is None else seen
         if class_name in visited:
@@ -818,7 +832,7 @@ class _Visitor(ast.NodeVisitor):
                     path_attrs, sql_attrs = self._constructor_taint(receiver, class_name)
         if not class_name or class_name not in self.class_methods:
             return
-        method_node = self._resolve_class_method(class_name, call.func.attr)
+        method_node, method_owner = self._resolve_class_method_owner(class_name, call.func.attr)
         if method_node is None or (not path_attrs and not sql_attrs):
             return
         previous_path = self.untrusted_self_attrs.copy()
@@ -826,7 +840,7 @@ class _Visitor(ast.NodeVisitor):
         previous_active = self._active_class
         self.untrusted_self_attrs.update(path_attrs)
         self.dynamic_sql_self_attrs.update(sql_attrs)
-        self._active_class = class_name
+        self._active_class = method_owner or class_name
         try:
             self.visit(method_node)
         finally:
