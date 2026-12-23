@@ -636,7 +636,8 @@ class _Visitor(ast.NodeVisitor):
                 parent_args = list(parent_init.args.posonlyargs) + list(parent_init.args.args) + list(parent_init.args.kwonlyargs) if parent_init else []
                 if parent_args and parent_args[0].arg in {"self", "cls"}:
                     parent_args = parent_args[1:]
-                for parent_index, expression in enumerate(item.args[1:] if is_super_init else item.args[1:]):
+                constructor_arguments = item.args if is_super_init else item.args[1:]
+                for parent_index, expression in enumerate(constructor_arguments):
                     if isinstance(expression, ast.Name):
                         child_index = next((i for i, arg in enumerate(child_args) if arg.arg == expression.id), None)
                         if child_index is not None:
@@ -771,7 +772,8 @@ class _Visitor(ast.NodeVisitor):
             for index in indexes:
                 argument = call.args[index] if index < len(call.args) else None
                 if argument is None:
-                    params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
+                    initializer = self._resolve_class_method(class_name, "__init__")
+                    params = list(initializer.args.posonlyargs) + list(initializer.args.args) + list(initializer.args.kwonlyargs) if initializer is not None else []
                     if params and params[0].arg in {"self", "cls"}:
                         params = params[1:]
                     if index < len(params):
@@ -782,7 +784,8 @@ class _Visitor(ast.NodeVisitor):
             for index, kind in indexed_kinds.items():
                 argument = call.args[index] if index < len(call.args) else None
                 if argument is None:
-                    params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
+                    initializer = self._resolve_class_method(class_name, "__init__")
+                    params = list(initializer.args.posonlyargs) + list(initializer.args.args) + list(initializer.args.kwonlyargs) if initializer is not None else []
                     if params and params[0].arg in {"self", "cls"}:
                         params = params[1:]
                     if index < len(params):
