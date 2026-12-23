@@ -876,10 +876,10 @@ def test_safe_reassignment_clears_cross_instance_path_taint(tmp_path):
 def test_detects_ssrf_through_urllib_urlopen(tmp_path):
     f = _scan(
         tmp_path,
-        "from urllib.request import urlopen\\n"
-        "def view(request):\\n"
-        "    target = request.args.get('url')\\n"
-        "    urlopen(target)\\n",
+        "from urllib.request import urlopen\n"
+        "def view(request):\n"
+        "    target = request.args.get('url')\n"
+        "    urlopen(target)\n",
     )
     assert "SSRF-001" in f
 
@@ -887,10 +887,10 @@ def test_detects_ssrf_through_urllib_urlopen(tmp_path):
 def test_detects_ssrf_through_aiohttp_request(tmp_path):
     f = _scan(
         tmp_path,
-        "import aiohttp\\n"
-        "async def view(request):\\n"
-        "    target = request.query.get('url')\\n"
-        "    await aiohttp.request('GET', target)\\n",
+        "import aiohttp\n"
+        "async def view(request):\n"
+        "    target = request.query.get('url')\n"
+        "    await aiohttp.request('GET', target)\n",
     )
     assert "SSRF-001" in f
 
@@ -898,10 +898,10 @@ def test_detects_ssrf_through_aiohttp_request(tmp_path):
 def test_detects_ssrf_through_aiohttp_client_session(tmp_path):
     f = _scan(
         tmp_path,
-        "import aiohttp\\n"
-        "async def view(request):\\n"
-        "    target = request.query.get('url')\\n"
-        "    await aiohttp.ClientSession().get(target)\\n",
+        "import aiohttp\n"
+        "async def view(request):\n"
+        "    target = request.query.get('url')\n"
+        "    await aiohttp.ClientSession().get(target)\n",
     )
     assert "SSRF-001" in f
 
@@ -909,10 +909,10 @@ def test_detects_ssrf_through_aiohttp_client_session(tmp_path):
 def test_detects_ssrf_through_urllib3_pool_manager(tmp_path):
     f = _scan(
         tmp_path,
-        "import urllib3\\n"
-        "def view(request):\\n"
-        "    target = request.args.get('url')\\n"
-        "    urllib3.PoolManager().request('GET', target)\\n",
+        "import urllib3\n"
+        "def view(request):\n"
+        "    target = request.args.get('url')\n"
+        "    urllib3.PoolManager().request('GET', target)\n",
     )
     assert "SSRF-001" in f
 
@@ -920,13 +920,13 @@ def test_detects_ssrf_through_urllib3_pool_manager(tmp_path):
 def test_safe_constant_url_with_additional_http_clients_is_not_flagged(tmp_path):
     f = _scan(
         tmp_path,
-        "from urllib.request import urlopen\\n"
-        "import aiohttp\\n"
-        "import urllib3\\n"
-        "def view(request):\\n"
-        "    urlopen('https://api.example.com/status')\\n"
-        "    urllib3.PoolManager().request('GET', 'https://api.example.com/status')\\n"
-        "async def check(request):\\n"
-        "    await aiohttp.request('GET', 'https://api.example.com/status')\\n",
+        "from urllib.request import urlopen\n"
+        "import aiohttp\n"
+        "import urllib3\n"
+        "def view(request):\n"
+        "    urlopen('https://api.example.com/status')\n"
+        "    urllib3.PoolManager().request('GET', 'https://api.example.com/status')\n"
+        "async def check(request):\n"
+        "    await aiohttp.request('GET', 'https://api.example.com/status')\n",
     )
     assert "SSRF-001" not in f
