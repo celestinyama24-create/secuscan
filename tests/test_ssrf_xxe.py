@@ -83,3 +83,27 @@ def test_does_not_flag_disabled_external_entities(tmp_path):
 def test_does_not_flag_unrelated_sax_feature(tmp_path):
     source = "parser.setFeature('namespaces', True)\n"
     assert "XXE-001" not in _rules(tmp_path, source)
+
+
+def test_detects_ssrf_through_class_level_http_client_attribute(tmp_path):
+    source = (
+        "import requests\\n"
+        "from flask import request\\n"
+        "class Gateway:\\n"
+        "    session = requests.Session()\\n"
+        "    def fetch(self):\\n"
+        "        return self.session.get(request.args.get('url'))\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_does_not_flag_class_attribute_reassigned_to_non_client(tmp_path):
+    source = (
+        "import requests\\n"
+        "class Gateway:\\n"
+        "    session = requests.Session()\\n"
+        "    session = object()\\n"
+        "    def fetch(self, url):\\n"
+        "        return self.session.get(url)\\n"
+    )
+    assert "SSRF-001" not in _rules(tmp_path, source)
