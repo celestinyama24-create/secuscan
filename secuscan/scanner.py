@@ -758,7 +758,7 @@ class _Visitor(ast.NodeVisitor):
             client_type = self._http_client_type(value)
             for target in targets:
                 if isinstance(target, ast.Name):
-                    for receiver in ("self", "cls"):
+                    for receiver in ("self", "cls", node.name):
                         attribute_key = f"{receiver}.{target.id}"
                         if client_type:
                             self.http_client_attrs[attribute_key] = client_type
