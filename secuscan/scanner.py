@@ -210,6 +210,16 @@ class _Visitor(ast.NodeVisitor):
                         "Garder shell=False et passer les arguments sous forme de liste.",
                     )
 
+        if (module == "os" and method == "popen") or (
+            module == "asyncio" and method == "create_subprocess_shell"
+        ):
+            api_name = "os.popen()" if module == "os" else "asyncio.create_subprocess_shell()"
+            self._flag(
+                node, "CMD-003", SEV_HIGH,
+                f"{api_name} lance une commande via un shell : risque d'injection de commandes.",
+                "Éviter les API qui invoquent un shell ; préférer subprocess avec une liste d'arguments et shell=False.",
+            )
+
         if method == "mark_safe":
             self._flag(
                 node, "XSS-001", SEV_HIGH,
