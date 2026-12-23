@@ -201,6 +201,10 @@ class _Visitor(ast.NodeVisitor):
             sql_probe.imported_names = self.imported_names.copy()
             sql_probe.function_return_summaries = self.function_return_summaries.copy()
             sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
+            for statement in node.body:
+                if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    path_probe.visit(statement)
+                    sql_probe.visit(statement)
             path_tainted = any(path_probe._contains_request_path(expr) for expr in expressions)
             sql_tainted = any(sql_probe._contains_dynamic_sql(expr) for expr in expressions)
             sql_constructed = any(
@@ -219,6 +223,9 @@ class _Visitor(ast.NodeVisitor):
         direct.module_aliases = self.module_aliases.copy()
         direct.imported_names = self.imported_names.copy()
         direct.function_return_summaries = self.function_return_summaries.copy()
+        for statement in node.body:
+            if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                direct.visit(statement)
         direct_path = any(direct._contains_request_path(expr) for expr in expressions)
         direct_sql = any(direct._contains_dynamic_sql(expr) for expr in expressions)
         direct_sql_constructed = any(_sql_expression_kind(expr) is not None for expr in expressions)
