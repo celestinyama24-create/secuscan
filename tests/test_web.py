@@ -143,6 +143,7 @@ def test_dashboard_filters_history_by_target_and_risk(tmp_path):
     response = client.get("/?lang=fr&q=beta&risk=critique")
     page = response.get_data(as_text=True)
     assert "0 résultat(s)" in page
+    assert "Aucune analyse ne correspond à ces filtres." in page
     assert "/projects/beta" not in page
 
 
