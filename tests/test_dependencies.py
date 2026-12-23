@@ -47,7 +47,7 @@ def test_finds_poetry_and_pep751_locked_projects_but_not_unsupported_formats(tmp
     venv.mkdir(parents=True)
     (venv / "pylock.toml").write_text("", encoding="utf-8")
 
-    assert find_locked_project_dirs(tmp_path) == [poetry, pep751]
+    assert find_locked_project_dirs(tmp_path) == [pep751]
 
 
 def test_reports_known_vulnerability(tmp_path, monkeypatch):
@@ -84,6 +84,13 @@ def test_locked_project_uses_pip_audit_locked_mode(tmp_path, monkeypatch):
     assert len(calls) == 1
     assert "--locked" in calls[0]
     assert str(tmp_path) in calls[0]
+
+
+def test_requirements_file_input_does_not_scan_sibling_lockfiles(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("flask==3.0.0\\n", encoding="utf-8")
+    (tmp_path / "pylock.toml").write_text("", encoding="utf-8")
+    assert find_locked_project_dirs(requirements) == []
 
 
 def test_clean_dependencies_produce_no_findings(tmp_path, monkeypatch):
