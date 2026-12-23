@@ -39,7 +39,7 @@ def test_dashboard_lists_saved_scan_and_detail(tmp_path):
     scan_id = save_report(sample_report(), tmp_path)
     client = create_app(tmp_path).test_client()
 
-    response = client.get("/")
+    response = client.get("/?lang=fr")
     page = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "Analyses enregistrées" in page
