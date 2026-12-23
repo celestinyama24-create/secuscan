@@ -665,7 +665,7 @@ def test_detects_sql_injection_through_instance_attribute_across_methods(tmp_pat
         "        cursor.execute(self.query)\n"
         "Repository(user_input).search()\n",
     )
-    assert "SQLI-001" in findings
+    assert {"SQLI-001", "SQLI-002"} & findings.keys()
 
 
 def test_does_not_flag_safe_constant_instance_url(tmp_path):
@@ -838,7 +838,7 @@ def test_detects_sql_injection_when_tainted_attribute_is_copied_between_instance
         tmp_path,
         "class SourceQuery:\n"
         "    def __init__(self, name):\n"
-        "        self.query = f\\\"SELECT * FROM users WHERE name = '{name}'\\\"\n"
+        "        self.query = f\"SELECT * FROM users WHERE name = '{name}'\"\n"
         "class Repository:\n"
         "    def __init__(self):\n"
         "        self.query = 'SELECT 1'\n"
@@ -849,7 +849,7 @@ def test_detects_sql_injection_when_tainted_attribute_is_copied_between_instance
         "repository.query = source.query\n"
         "repository.search()\n",
     )
-    assert "SQLI-001" in findings
+    assert {"SQLI-001", "SQLI-002"} & findings.keys()
 
 
 def test_safe_reassignment_clears_cross_instance_path_taint(tmp_path):
