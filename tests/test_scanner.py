@@ -101,6 +101,24 @@ def test_detects_dynamic_sql_in_django_queryset_raw(tmp_path):
     assert "SQLI-002" in findings
 
 
+def test_detects_dynamic_sql_passed_to_query_db_wrapper(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def create_user(username):\n"
+        "    query = \"INSERT INTO users (username) VALUES ('%s')\" % username\n"
+        "    query_db(query, [], False, True)\n",
+    )
+    assert "SQLI-002" in findings
+
+
+def test_does_not_flag_parameterized_sql_passed_to_query_db_wrapper(tmp_path):
+    findings = _scan(
+        tmp_path,
+        'query_db("SELECT * FROM users WHERE id = ?", (user_id,))\n',
+    )
+    assert "SQLI-002" not in findings
+
+
 def test_does_not_flag_parameterized_sql(tmp_path):
     findings = _scan(
         tmp_path,
