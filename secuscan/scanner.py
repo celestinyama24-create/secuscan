@@ -99,6 +99,9 @@ class _Visitor(ast.NodeVisitor):
         # Résumés prudents des sinks atteignables par les paramètres des fonctions locales.
         self.function_taint_summaries: dict[str, list[dict[str, object]]] = {}
         self.function_return_summaries: dict[str, list[dict[str, object]]] = {}
+        # Attributs d'instance dont la valeur dépend d'une entrée non fiable.
+        self.untrusted_self_attrs: set[str] = set()
+        self.dynamic_sql_self_attrs: dict[str, str] = {}
 
     def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
         """Prépare les imports et les résumés locaux avant l'analyse du module."""
@@ -390,6 +393,15 @@ class _Visitor(ast.NodeVisitor):
                 else:
                     self.static_template_names.discard(target.id)
                     self.unsafe_template_names.discard(target.id)
+            if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name) and target.value.id in {"self", "cls"}:
+                if is_untrusted_path:
+                    self.untrusted_self_attrs.add(target.attr)
+                else:
+                    self.untrusted_self_attrs.discard(target.attr)
+                if kind:
+                    self.dynamic_sql_self_attrs[target.attr] = kind
+                else:
+                    self.dynamic_sql_self_attrs.pop(target.attr, None)
             self._check_secret_assignment(target, node.value, node)
             self._check_debug_assignment(target, node.value, node)
         self.generic_visit(node)
@@ -433,6 +445,16 @@ class _Visitor(ast.NodeVisitor):
                 else:
                     self.static_template_names.discard(name)
                     self.unsafe_template_names.discard(name)
+            if isinstance(node.target, ast.Attribute) and isinstance(node.target.value, ast.Name) and node.target.value.id in {"self", "cls"}:
+                if self._contains_request_path(node.value):
+                    self.untrusted_self_attrs.add(node.target.attr)
+                else:
+                    self.untrusted_self_attrs.discard(node.target.attr)
+                kind = self._dynamic_sql_kind(node.value)
+                if kind:
+                    self.dynamic_sql_self_attrs[node.target.attr] = kind
+                else:
+                    self.dynamic_sql_self_attrs.pop(node.target.attr, None)
             self._check_secret_assignment(node.target, node.value, node)
             self._check_debug_assignment(node.target, node.value, node)
         self.generic_visit(node)
@@ -444,6 +466,7 @@ class _Visitor(ast.NodeVisitor):
             "static_template_names", "unsafe_template_names",
             "untrusted_path_names", "pathlib_path_names", "upload_file_names",
             "uploaded_files_collection_names", "unsafe_upload_filename_names",
+            "untrusted_self_attrs", "dynamic_sql_self_attrs",
         )
         return {
             name: getattr(self, name).copy()
@@ -518,8 +541,45 @@ class _Visitor(ast.NodeVisitor):
         for keyword in node.keywords:
             self.visit(keyword.value)
         snapshot = self._scope_snapshot()
+        methods = [statement for statement in node.body if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        class_path_attrs: set[str] = set()
+        class_sql_attrs: dict[str, str] = {}
+        # Pré-analyse des méthodes : un attribut peut être initialisé dans une
+        # méthode et consommé dans une autre, quel que soit leur ordre dans le fichier.
+        for method_node in methods:
+            args = list(method_node.args.posonlyargs) + list(method_node.args.args) + list(method_node.args.kwonlyargs)
+            probes = [_Visitor(self.filename, ScanResult())]
+            for argument in args:
+                path_probe = _Visitor(self.filename, ScanResult())
+                path_probe.module_aliases = self.module_aliases.copy()
+                path_probe.imported_names = self.imported_names.copy()
+                path_probe.function_taint_summaries = self.function_taint_summaries.copy()
+                path_probe.function_return_summaries = self.function_return_summaries.copy()
+                path_probe.untrusted_path_names.add(argument.arg)
+                sql_probe = _Visitor(self.filename, ScanResult())
+                sql_probe.module_aliases = self.module_aliases.copy()
+                sql_probe.imported_names = self.imported_names.copy()
+                sql_probe.function_taint_summaries = self.function_taint_summaries.copy()
+                sql_probe.function_return_summaries = self.function_return_summaries.copy()
+                sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
+                probes.extend([path_probe, sql_probe])
+            direct_probe = probes[0]
+            direct_probe.module_aliases = self.module_aliases.copy()
+            direct_probe.imported_names = self.imported_names.copy()
+            direct_probe.function_taint_summaries = self.function_taint_summaries.copy()
+            direct_probe.function_return_summaries = self.function_return_summaries.copy()
+            for probe in probes:
+                for statement in method_node.body:
+                    probe.visit(statement)
+                class_path_attrs.update(probe.untrusted_self_attrs)
+                class_sql_attrs.update(probe.dynamic_sql_self_attrs)
+        self.untrusted_self_attrs.update(class_path_attrs)
+        self.dynamic_sql_self_attrs.update(class_sql_attrs)
         for statement in node.body:
-            self.visit(statement)
+            if statement not in methods:
+                self.visit(statement)
+        for method_node in methods:
+            self.visit(method_node)
         self._restore_scope(snapshot)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> None:  # noqa: N802
@@ -599,6 +659,8 @@ class _Visitor(ast.NodeVisitor):
         for item in ast.walk(node):
             if isinstance(item, ast.Name) and item.id in self.untrusted_path_names:
                 return True
+            if isinstance(item, ast.Attribute) and item.attr in self.untrusted_self_attrs and isinstance(item.value, ast.Name) and item.value.id in {"self", "cls"}:
+                return True
             if isinstance(item, ast.Attribute) and item.attr in request_fields and isinstance(item.value, ast.Name) and item.value.id == "request":
                 return True
             if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
@@ -626,6 +688,8 @@ class _Visitor(ast.NodeVisitor):
         for item in ast.walk(node):
             if isinstance(item, ast.Name) and item.id in self.dynamic_sql_names:
                 return True
+            if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id in {"self", "cls"} and item.attr in self.dynamic_sql_self_attrs:
+                return True
             if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
                 target = item.func.id
                 if target in seen:
@@ -648,6 +712,8 @@ class _Visitor(ast.NodeVisitor):
     def _dynamic_sql_kind(self, node: ast.AST) -> Optional[str]:
         if isinstance(node, ast.Name) and node.id in self.dynamic_sql_names:
             return self.dynamic_sql_names[node.id]
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in {"self", "cls"} and node.attr in self.dynamic_sql_self_attrs:
+            return self.dynamic_sql_self_attrs[node.attr]
         kind = _sql_expression_kind(node)
         if kind:
             return kind
