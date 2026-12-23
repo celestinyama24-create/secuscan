@@ -182,31 +182,31 @@ def test_child_class_can_override_inherited_http_client(tmp_path):
 
 def test_detects_ssrf_through_second_parent_http_client(tmp_path):
     source = (
-        "import requests\\n"
-        "from flask import request\\n"
-        "class FirstGateway:\\n"
-        "    pass\\n"
-        "class HttpGateway:\\n"
-        "    session = requests.Session()\\n"
-        "class CombinedGateway(FirstGateway, HttpGateway):\\n"
-        "    @staticmethod\\n"
-        "    def fetch():\\n"
-        "        return CombinedGateway.session.get(request.args.get('url'))\\n"
+        "import requests\n"
+        "from flask import request\n"
+        "class FirstGateway:\n"
+        "    pass\n"
+        "class HttpGateway:\n"
+        "    session = requests.Session()\n"
+        "class CombinedGateway(FirstGateway, HttpGateway):\n"
+        "    @staticmethod\n"
+        "    def fetch():\n"
+        "        return CombinedGateway.session.get(request.args.get('url'))\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
 
 def test_first_parent_wins_http_client_attribute_conflict(tmp_path):
     source = (
-        "import requests\\n"
-        "from flask import request\\n"
-        "class FirstGateway:\\n"
-        "    session = object()\\n"
-        "class SecondGateway:\\n"
-        "    session = requests.Session()\\n"
-        "class CombinedGateway(FirstGateway, SecondGateway):\\n"
-        "    @staticmethod\\n"
-        "    def fetch():\\n"
-        "        return CombinedGateway.session.get(request.args.get('url'))\\n"
+        "import requests\n"
+        "from flask import request\n"
+        "class FirstGateway:\n"
+        "    session = object()\n"
+        "class SecondGateway:\n"
+        "    session = requests.Session()\n"
+        "class CombinedGateway(FirstGateway, SecondGateway):\n"
+        "    @staticmethod\n"
+        "    def fetch():\n"
+        "        return CombinedGateway.session.get(request.args.get('url'))\n"
     )
     assert "SSRF-001" not in _rules(tmp_path, source)
