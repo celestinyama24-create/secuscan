@@ -623,7 +623,8 @@ def _flask_upload_size_limit_status(path: Path) -> tuple[bool, bool, int | None]
     def is_disabled(value: ast.AST | None) -> bool:
         return isinstance(value, ast.Constant) and (
             value.value is None
-            or (isinstance(value.value, (int, float)) and not isinstance(value.value, bool) and value.value <= 0)
+            or isinstance(value.value, bool)
+            or (isinstance(value.value, (int, float)) and value.value <= 0)
         )
 
     limit_declared = False
@@ -717,7 +718,7 @@ def scan_directory(root: Path) -> ScanResult:
         upload_path, upload_line = upload_location
         result.add(
             str(upload_path), upload_line, "UPLOAD-003", SEV_INFO,
-            "Aucune limite Flask MAX_CONTENT_LENGTH active n'a été repérée dans les fichiers Python analysés pour ce téléversement.",
+            "Aucune déclaration de limite Flask MAX_CONTENT_LENGTH n'a été repérée dans les fichiers Python analysés pour ce téléversement.",
             "Définir une limite positive avec app.config['MAX_CONTENT_LENGTH'] (par exemple en octets) et appliquer également une limite au niveau du serveur ou du proxy. Une protection externe peut déjà exister ; vérifiez la configuration complète du déploiement.",
         )
     return result
