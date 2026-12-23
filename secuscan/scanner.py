@@ -790,9 +790,10 @@ class _Visitor(ast.NodeVisitor):
         # les sous-classes puissent hériter des attributs de leur parent.
         # Respecte l'ordre des bases Python : en cas de collision, la
         # première classe parente dans la liste des bases a priorité (MRO).
-        parent_classes = self.class_bases[node.name]
         class_http_clients: dict[str, str] = {}
-        for base_class in reversed(parent_classes):
+        # Rejouer les métadonnées des ancêtres dans l'ordre inverse de la
+        # MRO C3 afin que la première définition rencontrée par Python gagne.
+        for base_class in reversed(self.class_mro[node.name][1:]):
             class_http_clients.update(self.class_http_client_attrs.get(base_class, {}))
         for class_statement in node.body:
             if isinstance(class_statement, ast.Assign):
@@ -927,32 +928,17 @@ class _Visitor(ast.NodeVisitor):
         )
 
     def _resolve_class_method_owner(self, class_name: str, method_name: str, seen: set[str] | None = None):
-        visited = set() if seen is None else seen
-        if class_name in visited:
-            return None, None
-        visited.add(class_name)
-        method = self.class_methods.get(class_name, {}).get(method_name)
-        if method is not None:
-            return method, class_name
-        for base in self.class_bases.get(class_name, []):
-            method, owner = self._resolve_class_method_owner(base, method_name, visited)
+        """Résout une méthode dans l'ordre C3 exact de Python."""
+        for owner in self.class_mro.get(class_name, [class_name]):
+            method = self.class_methods.get(owner, {}).get(method_name)
             if method is not None:
                 return method, owner
         return None, None
 
     def _resolve_class_method(self, class_name: str, method_name: str, seen: set[str] | None = None):
-        visited = set() if seen is None else seen
-        if class_name in visited:
-            return None
-        visited.add(class_name)
-        method = self.class_methods.get(class_name, {}).get(method_name)
-        if method is not None:
-            return method
-        for base in self.class_bases.get(class_name, []):
-            method = self._resolve_class_method(base, method_name, visited)
-            if method is not None:
-                return method
-        return None
+        """Retourne la première méthode définie selon la MRO C3."""
+        method, _owner = self._resolve_class_method_owner(class_name, method_name)
+        return method
 
     def _canonical_instance(self, name: str) -> str:
         seen: set[str] = set()
