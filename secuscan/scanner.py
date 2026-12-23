@@ -447,9 +447,9 @@ class _Visitor(ast.NodeVisitor):
     def visit_If(self, node: ast.If) -> None:  # noqa: N802
         if self._uses_client_upload_mime(node.test):
             self._flag(
-                node, "UPLOAD-002", SEV_HIGH,
-                "La validation d'un téléversement s'appuie sur le type MIME déclaré par le client.",
-                "Ne faites pas confiance à content_type/mimetype : vérifiez le contenu réel du fichier (signature binaire), appliquez une liste d'autorisations et stockez-le hors du répertoire public.",
+                node, "UPLOAD-002", SEV_MEDIUM,
+                "Une condition utilise le type MIME déclaré par le client, qui ne prouve pas le format réel du fichier.",
+                "Vérifier le contenu réel (signature binaire) indépendamment du MIME client, appliquer une liste d'autorisations et stocker le fichier hors du répertoire public.",
             )
         self.generic_visit(node)
 
@@ -607,6 +607,13 @@ def scan_python_file(path: Path, result: ScanResult) -> None:
         result.add(
             str(path), getattr(exc, "lineno", 0) or 0, "PARSE-001", SEV_INFO,
             "Fichier non analysable (erreur de syntaxe ou d'encodage).", "-",
+        )
+        return
+    except OSError:
+        result.add(
+            str(path), 0, "SCAN-IO-001", SEV_INFO,
+            "Fichier Python inaccessible ; son contenu n'a pas pu être analysé.",
+            "Vérifier les droits de lecture et relancer l'analyse.",
         )
         return
     _Visitor(str(path), result).visit(tree)
@@ -787,9 +794,12 @@ def scan_directory(root: Path) -> ScanResult:
     if not root.exists():
         return result
 
+    directory_scan = root.is_dir()
     paths = [root] if root.is_file() else sorted(root.rglob("*"))
     python_paths = []
     for path in paths:
+        if directory_scan and path.is_symlink():
+            continue
         if not path.is_file():
             continue
         parts = {part.lower() for part in path.parts}
