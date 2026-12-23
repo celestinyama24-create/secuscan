@@ -113,6 +113,12 @@ pip install pytest
 pytest
 ```
 
+## Validation sur un projet de référence
+
+Le workflow GitHub Actions **Reference security scan** analyse périodiquement les sources d'un instantané épinglé du projet volontairement vulnérable [PyGoat](https://github.com/vulnerable-apps/pygoat). Il s'exécute après les modifications du moteur sur `main`, ou manuellement depuis l'onglet Actions.
+
+Le workflow télécharge uniquement le code source, n'installe pas les dépendances de PyGoat et n'exécute pas l'application. Il conserve le rapport JSON comme artefact GitHub pendant 30 jours. Ce benchmark permet de suivre les constats au fil des évolutions ; il ne constitue ni une certification ni une preuve d'absence de faux négatifs.
+
 ## Licence
 
 SecuScan est un logiciel propriétaire. **Tous droits réservés.** Aucune autorisation de copier, modifier, redistribuer ou exploiter le logiciel, notamment à des fins commerciales, n'est accordée sans autorisation écrite préalable du titulaire des droits. Consultez le fichier `LICENSE` à la racine du dépôt.
