@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
+from .i18n import localize_finding, normalize_language, translate
 from .dependency_audit import (
     DependencyAuditError,
     find_requirement_files,
@@ -23,23 +25,24 @@ EXIT_FINDINGS = 1
 EXIT_ERROR = 2
 
 
-def _print_text(result) -> None:
+def _print_text(result, language: str = "en") -> None:
     if not result.findings:
-        print("Aucun constat détecté par les règles actuelles de SecuScan.")
+        print(translate("cli.no_findings", language))
         return
     for finding in result.findings:
-        location = f"{finding.file}:{finding.line}" if finding.line else finding.file
-        print(f"[{finding.severity.upper():8}] {location}  {finding.rule}")
-        print(f"           {finding.message}")
-        print(f"           Correctif : {finding.fix}")
+        item = localize_finding(finding, language)
+        location = f"{item['file']}:{item['line']}" if item["line"] else item["file"]
+        severity = translate(f"severity.{item['severity']}", language)
+        print(f"[{severity.upper():8}] {location}  {item['rule']}")
+        print(f"           {item['message']}")
+        print(f"           {translate('cli.fix', language)} : {item['fix']}")
         print()
     counts = result.counts_by_severity
     summary = ", ".join(
-        f"{counts.get(severity, 0)} {severity}"
+        f"{counts.get(severity, 0)} {translate(f'severity.{severity}', language)}"
         for severity in SEVERITY_ORDER if counts.get(severity)
     )
-    print(f"Total : {len(result.findings)} constat(s) — {summary}")
-
+    print(translate("cli.total", language, count=len(result.findings), summary=summary))
 
 def _print_history(history_dir: Path) -> None:
     entries = list_history(history_dir)
@@ -63,6 +66,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         description="Analyseur statique de sécurité pour applications web Python (Django / Flask).",
     )
     parser.add_argument("path", nargs="?", help="Fichier ou répertoire à analyser")
+    parser.add_argument(
+        "--language", "--lang", dest="language", choices=("en", "fr"),
+        default=normalize_language(os.environ.get("SECU_SCAN_LANG", "en")),
+        help="Langue des messages et des rapports : en ou fr (défaut : en).",
+    )
     parser.add_argument("--json", action="store_true", help="Sortie JSON")
     parser.add_argument(
         "--pdf", metavar="FICHIER",
@@ -89,8 +97,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Auditer aussi les fichiers requirements*.txt avec pip-audit",
     )
     parser.add_argument(
-        "--fail-on", default="haute", choices=SEVERITY_ORDER,
-        help="Sévérité minimale qui fait échouer le scan (défaut : haute)",
+        "--fail-on", default="haute", choices=SEVERITY_ORDER + ("critical", "high", "medium", "low"),
+        help="Sévérité minimale qui fait échouer le scan (défaut : haute/high).",
     )
     parser.add_argument("--web", action="store_true", help="Lancer le tableau de bord web local")
     parser.add_argument("--port", type=int, default=5000, help="Port du tableau de bord (défaut : 5000)")
@@ -182,7 +190,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         new_findings, fixed_keys = diff_findings(result.findings, baseline_keys)
         result.findings = new_findings
 
-    payload = build_report(result, target=str(root), client=args.client, engagement=args.engagement)
+    payload = build_report(result, target=str(root), client=args.client, engagement=args.engagement, language=args.language)
     if args.baseline:
         payload["baseline"] = {
             "reference": str(args.baseline),
@@ -232,7 +240,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     elif not args.pdf:
-        _print_text(result)
+        _print_text(result, args.language)
 
     if args.baseline:
         print(
@@ -241,7 +249,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             file=sys.stderr if args.json else sys.stdout,
         )
 
-    threshold = SEVERITY_ORDER.index(args.fail_on)
+    severity_aliases = {"critical": "critique", "high": "haute", "medium": "moyenne", "low": "faible"}
+    threshold = SEVERITY_ORDER.index(severity_aliases.get(args.fail_on, args.fail_on))
     should_fail = any(
         finding.severity in SEVERITY_ORDER[:threshold + 1]
         for finding in result.findings

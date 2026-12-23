@@ -43,6 +43,18 @@ pip install -e ".[pdf]"       # export PDF
 pip install -e ".[web]"       # tableau de bord local
 ```
 
+## Langue de l'interface et des rapports
+
+SecuScan prend en charge l'anglais (`en`) et le français (`fr`). L'anglais est la langue par défaut. Choisissez la langue pour une analyse :
+
+```bash
+secuscan ./mon-projet --language en
+secuscan ./mon-projet --language fr
+```
+
+L'option courte `--lang` est également disponible. La variable d'environnement `SECU_SCAN_LANG` permet de définir la langue par défaut pour la session. Les codes de langue régionaux comme `fr_FR` et `fr-CA` sont normalisés.
+
+Les identifiants de règles (par exemple `SQLI-001`) et les valeurs de gravité du JSON restent stables pour préserver l'intégration avec les outils existants. Les descriptions et correctifs destinés aux personnes, ainsi que les libellés des rapports PDF, suivent la langue choisie. Les descriptions d'avis provenant de bases externes de vulnérabilités peuvent rester dans leur langue d'origine.
 ## Utilisation
 
 ```bash
