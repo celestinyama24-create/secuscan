@@ -68,7 +68,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("path", nargs="?", help="Fichier ou répertoire à analyser")
     parser.add_argument(
         "--language", "--lang", dest="language", choices=("en", "fr"),
-        default=os.environ.get("SECU_SCAN_LANG", "en"),
+        default=normalize_language(os.environ.get("SECU_SCAN_LANG", "en")),
         help="Langue des messages et des rapports : en ou fr (défaut : en).",
     )
     parser.add_argument("--json", action="store_true", help="Sortie JSON")
