@@ -218,7 +218,8 @@ class _Visitor(ast.NodeVisitor):
                 for expr in expressions
             )
             if path_tainted or sql_tainted:
-                summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted, "sql_constructed": sql_constructed})
+                sql_kind = "f-string" if any(isinstance(item, ast.JoinedStr) for expr in expressions for item in ast.walk(expr)) else "concaténation/formatage"
+                summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted, "sql_constructed": sql_constructed, "sql_kind": sql_kind})
         direct = _Visitor(self.filename, ScanResult())
         direct.module_aliases = self.module_aliases.copy()
         direct.imported_names = self.imported_names.copy()
@@ -230,7 +231,8 @@ class _Visitor(ast.NodeVisitor):
         direct_sql = any(direct._contains_dynamic_sql(expr) for expr in expressions)
         direct_sql_constructed = any(_sql_expression_kind(expr) is not None for expr in expressions)
         if direct_path or direct_sql:
-            summaries.append({"index": None, "name": None, "path_tainted": direct_path, "sql_tainted": direct_sql, "sql_constructed": direct_sql_constructed})
+            direct_sql_kind = "f-string" if any(isinstance(item, ast.JoinedStr) for expr in expressions for item in ast.walk(expr)) else "concaténation/formatage"
+            summaries.append({"index": None, "name": None, "path_tainted": direct_path, "sql_tainted": direct_sql, "sql_constructed": direct_sql_constructed, "sql_kind": direct_sql_kind})
         if summaries:
             self.function_return_summaries[node.name] = summaries
         else:
@@ -630,9 +632,16 @@ class _Visitor(ast.NodeVisitor):
         return False
 
     def _dynamic_sql_kind(self, node: ast.AST) -> Optional[str]:
+        if isinstance(node, ast.Name) and node.id in self.dynamic_sql_names:
+            return self.dynamic_sql_names[node.id]
         kind = _sql_expression_kind(node)
         if kind:
             return kind
+        for item in ast.walk(node):
+            if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
+                for summary in self.function_return_summaries.get(item.func.id, []):
+                    if summary["sql_tainted"] and summary.get("sql_constructed"):
+                        return summary.get("sql_kind", "concaténation/formatage")
         return "concaténation/formatage" if self._contains_dynamic_sql(node) else None
 
     def _check_untrusted_file_path(self, node: ast.Call, module: str | None, method: str | None) -> None:
