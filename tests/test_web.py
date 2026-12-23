@@ -30,7 +30,7 @@ def sample_report(message="Injection SQL détectée"):
 
 def test_dashboard_shows_empty_history(tmp_path):
     client = create_app(tmp_path).test_client()
-    response = client.get("/")
+    response = client.get("/?lang=fr")
     assert response.status_code == 200
     assert "Aucune analyse enregistrée" in response.get_data(as_text=True)
 
@@ -46,12 +46,42 @@ def test_dashboard_lists_saved_scan_and_detail(tmp_path):
     assert "SQLI-001" not in page
     assert scan_id in page
 
-    detail = client.get(f"/scan/{scan_id}")
+    detail = client.get(f"/scan/{scan_id}?lang=fr")
     detail_page = detail.get_data(as_text=True)
     assert detail.status_code == 200
     assert "Injection SQL détectée" in detail_page
     assert "Utiliser une requête paramétrée." in detail_page
 
+
+def test_dashboard_defaults_to_english_and_switches_language(tmp_path):
+    client = create_app(tmp_path).test_client()
+
+    english = client.get("/")
+    english_page = english.get_data(as_text=True)
+    assert english.status_code == 200
+    assert "Scan history" in english_page
+    assert "No scans recorded" in english_page
+    assert 'href="/?lang=fr"' in english_page
+
+    french = client.get("/?lang=fr")
+    french_page = french.get_data(as_text=True)
+    assert "Historique des analyses" in french_page
+    assert "Aucune analyse enregistrée" in french_page
+
+
+def test_dashboard_detail_uses_report_language_and_allows_override(tmp_path):
+    report = sample_report()
+    report["language"] = "fr"
+    scan_id = save_report(report, tmp_path)
+    client = create_app(tmp_path).test_client()
+
+    french = client.get(f"/scan/{scan_id}")
+    assert "Détail de l'analyse" in french.get_data(as_text=True)
+
+    english = client.get(f"/scan/{scan_id}?lang=en")
+    page = english.get_data(as_text=True)
+    assert "Scan details" in page
+    assert "Recommended remediation" in page
 
 def test_dashboard_escapes_untrusted_report_content(tmp_path):
     scan_id = save_report(sample_report("<script>alert('x')</script>"), tmp_path)
