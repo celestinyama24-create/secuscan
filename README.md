@@ -5,12 +5,12 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 
 ### Tableau de bord web
 
-Le tableau de bord local est disponible en anglais par défaut et en français. Utilisez le sélecteur EN / FR dans l'en-tête, ou ouvrez directement :
+Le tableau de bord local est disponible en anglais par défaut, en français, en espagnol et en allemand. Utilisez le sélecteur EN / FR / ES / DE dans l'en-tête, ou ouvrez directement :
 
 - `http://127.0.0.1:5000/?lang=en`
-- `http://127.0.0.1:5000/?lang=fr`
+- `http://127.0.0.1:5000/?lang=fr`\n- `http://127.0.0.1:5000/?lang=es`\n- `http://127.0.0.1:5000/?lang=de`
 
-Les pages de détail conservent la langue du rapport enregistré par défaut, mais le paramètre `?lang=en` ou `?lang=fr` permet de la remplacer. Le tableau de bord reste en lecture seule et écoute uniquement sur `127.0.0.1`.
+Les pages de détail conservent la langue du rapport enregistré par défaut, mais le paramètre `?lang=en`, `?lang=fr`, `?lang=es` ou `?lang=de` permet de la remplacer. Le tableau de bord reste en lecture seule et écoute uniquement sur `127.0.0.1`.
 
 ## Ce que SecuScan détecte
 
@@ -54,23 +54,23 @@ pip install -e ".[web]"       # tableau de bord local
 
 ## Langue de l'interface et des rapports
 
-SecuScan prend en charge l'anglais (`en`) et le français (`fr`). L'anglais est la langue par défaut. Choisissez la langue pour une analyse :
+SecuScan prend en charge l'anglais (`en`), français (`fr`), espagnol (`es`) et allemand (`de`). L'anglais est la langue par défaut. Choisissez la langue pour une analyse :
 
 ```bash
 secuscan ./mon-projet --language en
-secuscan ./mon-projet --language fr
+secuscan ./mon-projet --language fr\nsecuscan ./mon-projet --language es\nsecuscan ./mon-projet --language de
 ```
 
-L'option courte `--lang` est également disponible. La variable d'environnement `SECU_SCAN_LANG` permet de définir la langue par défaut pour la session. Les codes de langue régionaux comme `fr_FR` et `fr-CA` sont normalisés.
+L'option courte `--lang` est également disponible. La variable d'environnement `SECU_SCAN_LANG` permet de définir la langue par défaut pour la session. Les codes de langue régionaux comme `fr_FR`, `fr-CA`, `es_ES` et `de-DE` sont normalisés.
 
 Les identifiants de règles (par exemple `SQLI-001`) et les valeurs de gravité du JSON restent stables pour préserver l'intégration avec les outils existants. Les descriptions et correctifs destinés aux personnes, ainsi que les libellés des rapports PDF, suivent la langue choisie. Les descriptions d'avis provenant de bases externes de vulnérabilités peuvent rester dans leur langue d'origine.
-### Historique des analyses en anglais ou en français
+### Historique des analyses en anglais, français, espagnol ou allemand
 
 Les commandes d'historique respectent aussi `--language` / `--lang` :
 
 ```bash
 secuscan --history --language en
-secuscan --history --language fr
+secuscan --history --language fr\nsecuscan --history --language es\nsecuscan --history --language de
 ```
 
 Les messages de sauvegarde et les erreurs de consultation de l'historique suivent la même langue.
