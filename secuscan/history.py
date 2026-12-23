@@ -43,6 +43,29 @@ def save_report(report: Dict[str, Any], history_dir: Path) -> str:
     return scan_id
 
 
+def _validate_report(report: Any, scan_id: str) -> Dict[str, Any]:
+    """Reject foreign or structurally malformed history entries."""
+    message = f"Le rapport {scan_id} n'est pas un rapport SecuScan valide."
+    if not isinstance(report, dict) or report.get("tool") != "secuscan":
+        raise ValueError(message)
+
+    summary = report.get("summary")
+    findings = report.get("findings")
+    total_findings = summary.get("total_findings") if isinstance(summary, dict) else None
+    risk_level = summary.get("risk_level") if isinstance(summary, dict) else None
+    if (
+        not isinstance(summary, dict)
+        or not isinstance(findings, list)
+        or any(not isinstance(finding, dict) for finding in findings)
+        or isinstance(total_findings, bool)
+        or not isinstance(total_findings, int)
+        or total_findings < 0
+        or not isinstance(risk_level, str)
+    ):
+        raise ValueError(message)
+    return report
+
+
 def list_history(history_dir: Path) -> List[Dict[str, Any]]:
     """Retourne les analyses valides, de la plus récente à la plus ancienne."""
     directory = Path(history_dir).expanduser()
@@ -51,16 +74,18 @@ def list_history(history_dir: Path) -> List[Dict[str, Any]]:
     entries = []
     for path in directory.glob("*.json"):
         try:
-            report = json.loads(path.read_text(encoding="utf-8"))
-            summary = report.get("summary", {})
+            report = _validate_report(
+                json.loads(path.read_text(encoding="utf-8")), path.stem
+            )
+            summary = report["summary"]
             entries.append({
                 "id": path.stem,
                 "generated_at": report.get("generated_at", ""),
                 "target": report.get("target", ""),
-                "total_findings": summary.get("total_findings", 0),
-                "risk_level": summary.get("risk_level", "inconnu"),
+                "total_findings": summary["total_findings"],
+                "risk_level": summary["risk_level"],
             })
-        except (OSError, UnicodeError, json.JSONDecodeError, AttributeError):
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
             continue
     return sorted(entries, key=lambda item: item["generated_at"], reverse=True)
 
@@ -76,6 +101,4 @@ def load_history(scan_id: str, history_dir: Path) -> Dict[str, Any]:
         raise FileNotFoundError(f"Analyse introuvable : {scan_id}") from exc
     except json.JSONDecodeError as exc:
         raise ValueError(f"Le rapport {scan_id} est endommagé.") from exc
-    if not isinstance(report, dict) or report.get("tool") != "secuscan":
-        raise ValueError(f"Le fichier {scan_id} n'est pas un rapport SecuScan valide.")
-    return report
+    return _validate_report(report, scan_id)
