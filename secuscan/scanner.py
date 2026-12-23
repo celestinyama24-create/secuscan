@@ -172,9 +172,44 @@ class _Visitor(ast.NodeVisitor):
             self._check_secret_assignment(node.target, node.value, node)
         self.generic_visit(node)
 
+    @staticmethod
+    def _contains_request_path(node: ast.AST) -> bool:
+        """Indique si une expression de chemin dépend directement d'une donnée de requête web."""
+        request_fields = {"args", "form", "values", "GET", "POST", "FILES"}
+        for item in ast.walk(node):
+            if (
+                isinstance(item, ast.Attribute)
+                and item.attr in request_fields
+                and isinstance(item.value, ast.Name)
+                and item.value.id == "request"
+            ):
+                return True
+        return False
+
+    def _check_untrusted_file_path(self, node: ast.Call, module: str | None, method: str | None) -> None:
+        # Les opérations de fichier ci-dessous consomment un chemin ; les répertoires
+        # statiques et les chemins provenant d'autres sources ne sont pas signalés.
+        is_file_sink = (
+            (module is None and method == "open")
+            or (module == "os" and method == "open")
+            or method in {"open", "read_text", "read_bytes", "write_text", "write_bytes"}
+        )
+        if not is_file_sink:
+            return
+        expressions = list(node.args[:1])
+        if isinstance(node.func, ast.Attribute):
+            expressions.append(node.func.value)
+        if any(self._contains_request_path(expr) for expr in expressions):
+            self._flag(
+                node, "PATH-001", SEV_HIGH,
+                "Un chemin de fichier dépend directement d'une donnée fournie par une requête web : traversée de répertoires possible.",
+                "Valider le nom de fichier, résoudre le chemin avec pathlib.Path.resolve(), puis vérifier qu'il reste dans le répertoire autorisé avant toute lecture ou écriture.",
+            )
+
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         func = node.func
         module, method = self._call_target(func)
+        self._check_untrusted_file_path(node, module, method)
 
         if method in SQL_SINKS and node.args:
             arg = node.args[0]
