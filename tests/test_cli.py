@@ -26,6 +26,14 @@ def test_cli_english_language_output(tmp_path, capsys):
     assert "Recommended fix" in output
 
 
+
+def test_cli_accepts_english_fail_on_level(tmp_path):
+    source = tmp_path / "app.py"
+    source.write_text("app.run(debug=True)\\n", encoding="utf-8")
+
+    assert main([str(source), "--no-history", "--language", "en", "--fail-on", "high"]) == 0
+
+
 def test_cli_returns_one_for_high_finding_by_default(tmp_path):
     source = tmp_path / "app.py"
     source.write_text("import requests\nrequests.get(url, verify=False)\n", encoding="utf-8")
