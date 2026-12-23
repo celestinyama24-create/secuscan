@@ -17,10 +17,17 @@ def test_cli_returns_zero_when_no_finding(tmp_path, capsys):
 
 def test_cli_returns_one_for_high_finding_by_default(tmp_path):
     source = tmp_path / "app.py"
-    source.write_text("app.run(debug=True)\n", encoding="utf-8")
+    source.write_text("import requests\nrequests.get(url, verify=False)\n", encoding="utf-8")
 
     assert main([str(source), "--no-history"]) == 1
 
+
+
+def test_cli_does_not_fail_for_medium_finding_by_default(tmp_path):
+    source = tmp_path / "app.py"
+    source.write_text("app.run(debug=True)\\n", encoding="utf-8")
+
+    assert main([str(source), "--no-history"]) == 0
 
 def test_cli_fail_on_medium_includes_medium_findings(tmp_path):
     source = tmp_path / "template.html"
