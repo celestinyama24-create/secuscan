@@ -18,7 +18,7 @@ def test_report_contains_metadata_summary_and_findings():
 
     report = build_report(result, "project")
 
-    assert report["schema_version"] == "1.1"
+    assert report["schema_version"] == "1.2"
     assert report["tool"] == "secuscan"
     assert report["target"] == "project"
     assert datetime.fromisoformat(report["generated_at"]).utcoffset().total_seconds() == 0
