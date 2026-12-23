@@ -14,11 +14,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
 
-def finding_key(finding: Dict[str, Any]) -> Tuple[str, str, str]:
+def finding_key(finding: Any) -> Tuple[str, str, str]:
+    """Return a stable key from either a serialized finding or a Finding object."""
+    if isinstance(finding, dict):
+        get_value = finding.get
+    else:
+        get_value = lambda name, default="": getattr(finding, name, default)
     return (
-        str(finding.get("rule", "")),
-        str(finding.get("file", "")),
-        str(finding.get("message", "")),
+        str(get_value("rule", "")),
+        str(get_value("file", "")),
+        str(get_value("message", "")),
     )
 
 
@@ -34,9 +39,9 @@ def load_baseline(path: str | Path) -> Set[Tuple[str, str, str]]:
 
 
 def diff_findings(
-    findings: List[Dict[str, Any]],
+    findings: List[Any],
     baseline: Set[Tuple[str, str, str]],
-) -> Tuple[List[Dict[str, Any]], List[List[str]]]:
+) -> Tuple[List[Any], List[List[str]]]:
     """Sépare les constats nouveaux des constats corrigés.
 
     Retourne (nouveaux_constats, constats_corrigés) où chaque constat
