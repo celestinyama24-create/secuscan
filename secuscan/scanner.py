@@ -432,6 +432,26 @@ class _Visitor(ast.NodeVisitor):
                     self.dynamic_sql_self_attrs[target.attr] = kind
                 else:
                     self.dynamic_sql_self_attrs.pop(target.attr, None)
+            elif (
+                isinstance(target, ast.Attribute)
+                and isinstance(target.value, ast.Name)
+                and target.value.id not in {"self", "cls"}
+            ):
+                # Transfère la contamination entre objets connus du même fichier,
+                # par exemple destination.url = source.url.
+                receiver_name = target.value.id
+                canonical = self._canonical_instance(receiver_name)
+                if canonical in self.instance_classes:
+                    path_attrs = self.instance_path_attrs.setdefault(canonical, set())
+                    sql_attrs = self.instance_sql_attrs.setdefault(canonical, {})
+                    if is_untrusted_path:
+                        path_attrs.add(target.attr)
+                    else:
+                        path_attrs.discard(target.attr)
+                    if kind:
+                        sql_attrs[target.attr] = kind
+                    else:
+                        sql_attrs.pop(target.attr, None)
             self._check_secret_assignment(target, node.value, node)
             self._check_debug_assignment(target, node.value, node)
         self.generic_visit(node)
