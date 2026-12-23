@@ -556,9 +556,15 @@ class _Visitor(ast.NodeVisitor):
                     for key, value in branch.items():
                         if key not in merged:
                             merged[key] = value
-                        elif key not in before and merged[key] != value:
+                        elif (
+                            name != "dynamic_sql_names"
+                            and key not in before
+                            and merged[key] != value
+                        ):
                             # Alias ambigus créés différemment selon la branche :
                             # ne pas leur attribuer arbitrairement une origine.
+                            # Pour SQL, deux constructions différentes restent
+                            # toutes deux dynamiques : conserver le signal.
                             merged.pop(key, None)
                 setattr(self, name, merged)
 
