@@ -104,6 +104,8 @@ class _Visitor(ast.NodeVisitor):
         self.dynamic_sql_self_attrs: dict[str, str] = {}
         # Résumés par classe et état par instance (les alias partagent une identité canonique).
         self.class_methods: dict[str, dict[str, ast.FunctionDef | ast.AsyncFunctionDef]] = {}
+        self.class_bases: dict[str, list[str]] = {}
+        self._active_class: str | None = None
         self.class_direct_path_attrs: dict[str, set[str]] = {}
         self.class_path_attr_params: dict[str, dict[str, set[int]]] = {}
         self.class_direct_sql_attrs: dict[str, dict[str, str]] = {}
@@ -571,7 +573,10 @@ class _Visitor(ast.NodeVisitor):
             self.visit(keyword.value)
         snapshot = self._scope_snapshot()
         methods = [statement for statement in node.body if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))]
-        self.class_methods[node.name] = {method.name: method for method in methods}
+        own_methods = {method.name: method for method in methods}
+        self.class_methods[node.name] = own_methods
+        self.class_bases[node.name] = [base.id for base in node.bases if isinstance(base, ast.Name) and base.id in self.class_methods]
+        parent_class = self.class_bases[node.name][0] if self.class_bases[node.name] else None
         direct_path: set[str] = set()
         path_params: dict[str, set[int]] = {}
         direct_sql: dict[str, str] = {}
@@ -611,6 +616,51 @@ class _Visitor(ast.NodeVisitor):
                 for attr, kind in sql_probe.dynamic_sql_self_attrs.items():
                     if attr not in direct_sql:
                         sql_params.setdefault(attr, {})[index] = kind
+        # Héritage simple : les résumés du constructeur parent sont repris
+        # si le constructeur est hérité ou si le constructeur enfant appelle super().__init__.
+        parent_init = self.class_methods.get(parent_class, {}).get("__init__") if parent_class else None
+        calls_parent_init = False
+        parent_arg_to_child: dict[int, int] = {}
+        if initializer is not None and parent_class:
+            child_args = list(initializer.args.posonlyargs) + list(initializer.args.args) + list(initializer.args.kwonlyargs)
+            if child_args and child_args[0].arg in {"self", "cls"}:
+                child_args = child_args[1:]
+            for item in ast.walk(initializer):
+                if not isinstance(item, ast.Call) or not isinstance(item.func, ast.Attribute) or item.func.attr != "__init__":
+                    continue
+                is_super_init = isinstance(item.func.value, ast.Call) and isinstance(item.func.value.func, ast.Name) and item.func.value.func.id == "super"
+                is_direct_parent_init = isinstance(item.func.value, ast.Name) and item.func.value.id == parent_class
+                if not (is_super_init or is_direct_parent_init):
+                    continue
+                calls_parent_init = True
+                parent_args = list(parent_init.args.posonlyargs) + list(parent_init.args.args) + list(parent_init.args.kwonlyargs) if parent_init else []
+                if parent_args and parent_args[0].arg in {"self", "cls"}:
+                    parent_args = parent_args[1:]
+                constructor_arguments = item.args if is_super_init else item.args[1:]
+                for parent_index, expression in enumerate(constructor_arguments):
+                    if isinstance(expression, ast.Name):
+                        child_index = next((i for i, arg in enumerate(child_args) if arg.arg == expression.id), None)
+                        if child_index is not None:
+                            parent_arg_to_child[parent_index] = child_index
+        if parent_class:
+            if initializer is None:
+                direct_path.update(self.class_direct_path_attrs.get(parent_class, set()))
+                direct_sql.update(self.class_direct_sql_attrs.get(parent_class, {}))
+                for attr, indexes in self.class_path_attr_params.get(parent_class, {}).items():
+                    path_params.setdefault(attr, set()).update(indexes)
+                for attr, indexed in self.class_sql_attr_params.get(parent_class, {}).items():
+                    sql_params.setdefault(attr, {}).update(indexed)
+            elif calls_parent_init:
+                direct_path.update(self.class_direct_path_attrs.get(parent_class, set()))
+                direct_sql.update(self.class_direct_sql_attrs.get(parent_class, {}))
+                for attr, indexes in self.class_path_attr_params.get(parent_class, {}).items():
+                    for parent_index in indexes:
+                        if parent_index in parent_arg_to_child:
+                            path_params.setdefault(attr, set()).add(parent_arg_to_child[parent_index])
+                for attr, indexed in self.class_sql_attr_params.get(parent_class, {}).items():
+                    for parent_index, kind in indexed.items():
+                        if parent_index in parent_arg_to_child:
+                            sql_params.setdefault(attr, {})[parent_arg_to_child[parent_index]] = kind
         self.class_direct_path_attrs[node.name] = direct_path
         self.class_path_attr_params[node.name] = path_params
         self.class_direct_sql_attrs[node.name] = direct_sql
@@ -694,6 +744,34 @@ class _Visitor(ast.NodeVisitor):
             and self.module_aliases.get(node.func.value.id, node.func.value.id) == "pathlib"
         )
 
+    def _resolve_class_method_owner(self, class_name: str, method_name: str, seen: set[str] | None = None):
+        visited = set() if seen is None else seen
+        if class_name in visited:
+            return None, None
+        visited.add(class_name)
+        method = self.class_methods.get(class_name, {}).get(method_name)
+        if method is not None:
+            return method, class_name
+        for base in self.class_bases.get(class_name, []):
+            method, owner = self._resolve_class_method_owner(base, method_name, visited)
+            if method is not None:
+                return method, owner
+        return None, None
+
+    def _resolve_class_method(self, class_name: str, method_name: str, seen: set[str] | None = None):
+        visited = set() if seen is None else seen
+        if class_name in visited:
+            return None
+        visited.add(class_name)
+        method = self.class_methods.get(class_name, {}).get(method_name)
+        if method is not None:
+            return method
+        for base in self.class_bases.get(class_name, []):
+            method = self._resolve_class_method(base, method_name, visited)
+            if method is not None:
+                return method
+        return None
+
     def _canonical_instance(self, name: str) -> str:
         seen: set[str] = set()
         while name in self.instance_aliases and name not in seen:
@@ -708,7 +786,8 @@ class _Visitor(ast.NodeVisitor):
             for index in indexes:
                 argument = call.args[index] if index < len(call.args) else None
                 if argument is None:
-                    params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
+                    initializer = self._resolve_class_method(class_name, "__init__")
+                    params = list(initializer.args.posonlyargs) + list(initializer.args.args) + list(initializer.args.kwonlyargs) if initializer is not None else []
                     if params and params[0].arg in {"self", "cls"}:
                         params = params[1:]
                     if index < len(params):
@@ -719,7 +798,8 @@ class _Visitor(ast.NodeVisitor):
             for index, kind in indexed_kinds.items():
                 argument = call.args[index] if index < len(call.args) else None
                 if argument is None:
-                    params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
+                    initializer = self._resolve_class_method(class_name, "__init__")
+                    params = list(initializer.args.posonlyargs) + list(initializer.args.args) + list(initializer.args.kwonlyargs) if initializer is not None else []
                     if params and params[0].arg in {"self", "cls"}:
                         params = params[1:]
                     if index < len(params):
@@ -741,23 +821,32 @@ class _Visitor(ast.NodeVisitor):
             path_attrs = set(self.instance_path_attrs.get(canonical, set()))
             sql_attrs = dict(self.instance_sql_attrs.get(canonical, {}))
         elif isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name):
-            class_name = receiver.func.id
-            if class_name in self.class_methods:
-                path_attrs, sql_attrs = self._constructor_taint(receiver, class_name)
+            if receiver.func.id == "super" and self._active_class:
+                bases = self.class_bases.get(self._active_class, [])
+                class_name = bases[0] if bases else None
+                path_attrs = self.untrusted_self_attrs.copy()
+                sql_attrs = self.dynamic_sql_self_attrs.copy()
+            else:
+                class_name = receiver.func.id
+                if class_name in self.class_methods:
+                    path_attrs, sql_attrs = self._constructor_taint(receiver, class_name)
         if not class_name or class_name not in self.class_methods:
             return
-        method_node = self.class_methods[class_name].get(call.func.attr)
+        method_node, method_owner = self._resolve_class_method_owner(class_name, call.func.attr)
         if method_node is None or (not path_attrs and not sql_attrs):
             return
         previous_path = self.untrusted_self_attrs.copy()
         previous_sql = self.dynamic_sql_self_attrs.copy()
+        previous_active = self._active_class
         self.untrusted_self_attrs.update(path_attrs)
         self.dynamic_sql_self_attrs.update(sql_attrs)
+        self._active_class = method_owner or class_name
         try:
             self.visit(method_node)
         finally:
             self.untrusted_self_attrs = previous_path
             self.dynamic_sql_self_attrs = previous_sql
+            self._active_class = previous_active
 
     def _contains_request_path(self, node: ast.AST, _seen: set[str] | None = None) -> bool:
         """Repère une donnée de requête directe, propagée ou retournée par un helper local."""

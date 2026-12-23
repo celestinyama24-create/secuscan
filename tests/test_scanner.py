@@ -742,3 +742,71 @@ def test_does_not_confuse_tainted_instance_with_separate_safe_instance(tmp_path)
         "safe_client.fetch()\n",
     )
     assert "SSRF-001" not in findings
+
+def test_detects_ssrf_through_inherited_constructor_and_method(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class BaseClient:\n"
+        "    def __init__(self, url):\n"
+        "        self.url = url\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "class ChildClient(BaseClient):\n"
+        "    pass\n"
+        "ChildClient(request.args.get('url')).fetch()\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_does_not_flag_safe_inherited_instance(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\n"
+        "class BaseClient:\n"
+        "    def __init__(self, url):\n"
+        "        self.url = url\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "class ChildClient(BaseClient):\n"
+        "    pass\n"
+        "ChildClient('https://api.example.com/status').fetch()\n",
+    )
+    assert "SSRF-001" not in findings
+
+
+def test_detects_ssrf_when_child_constructor_forwards_tainted_argument_to_super(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class BaseClient:\n"
+        "    def __init__(self, url):\n"
+        "        self.url = url\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "class ChildClient(BaseClient):\n"
+        "    def __init__(self, endpoint):\n"
+        "        super().__init__(endpoint)\n"
+        "ChildClient(request.args.get('url')).fetch()\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_when_child_method_delegates_to_super(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class BaseClient:\n"
+        "    def __init__(self, url):\n"
+        "        self.url = url\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "class ChildClient(BaseClient):\n"
+        "    def fetch(self):\n"
+        "        super().fetch()\n"
+        "ChildClient(request.args.get('url')).fetch()\n",
+    )
+    assert "SSRF-001" in findings
