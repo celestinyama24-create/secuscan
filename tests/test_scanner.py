@@ -215,33 +215,33 @@ def test_does_not_flag_database_url_without_credentials(tmp_path):
 
 
 def test_detects_os_popen_command_execution(tmp_path):
-    findings = _scan(tmp_path, "import os\\nos.popen(user_command)\\n")
+    findings = _scan(tmp_path, "import os\nos.popen(user_command)\n")
     assert "CMD-003" in findings
 
 
 def test_detects_os_popen_with_module_alias(tmp_path):
-    findings = _scan(tmp_path, "import os as operating_system\\noperating_system.popen(command)\\n")
+    findings = _scan(tmp_path, "import os as operating_system\noperating_system.popen(command)\n")
     assert "CMD-003" in findings
 
 
 def test_detects_asyncio_create_subprocess_shell(tmp_path):
-    findings = _scan(tmp_path, "import asyncio\\nasyncio.create_subprocess_shell(command)\\n")
+    findings = _scan(tmp_path, "import asyncio\nasyncio.create_subprocess_shell(command)\n")
     assert "CMD-003" in findings
 
 
 def test_detects_imported_asyncio_shell_api_alias(tmp_path):
     findings = _scan(
         tmp_path,
-        "from asyncio import create_subprocess_shell as launch_shell\\nlaunch_shell(command)\\n",
+        "from asyncio import create_subprocess_shell as launch_shell\nlaunch_shell(command)\n",
     )
     assert "CMD-003" in findings
 
 
 def test_does_not_flag_asyncio_create_subprocess_exec(tmp_path):
-    findings = _scan(tmp_path, "import asyncio\\nasyncio.create_subprocess_exec(program, argument)\\n")
+    findings = _scan(tmp_path, "import asyncio\nasyncio.create_subprocess_exec(program, argument)\n")
     assert "CMD-003" not in findings
 
 
 def test_does_not_confuse_unrelated_popen_method(tmp_path):
-    findings = _scan(tmp_path, "process.popen(command)\\n")
+    findings = _scan(tmp_path, "process.popen(command)\n")
     assert "CMD-003" not in findings
