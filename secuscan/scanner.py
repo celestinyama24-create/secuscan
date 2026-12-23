@@ -114,6 +114,8 @@ class _Visitor(ast.NodeVisitor):
         self.instance_aliases: dict[str, str] = {}
         self.instance_path_attrs: dict[str, set[str]] = {}
         self.instance_sql_attrs: dict[str, dict[str, str]] = {}
+        # Clients HTTP conservés dans des variables locales (Session/Client/PoolManager).
+        self.http_client_types: dict[str, str] = {}
 
     def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
         """Prépare les imports et les résumés locaux avant l'analyse du module."""
@@ -293,6 +295,21 @@ class _Visitor(ast.NodeVisitor):
             return None, func.attr
         return None, None
 
+    def _http_client_type(self, expression: ast.AST) -> str | None:
+        """Retourne le type d'un client HTTP créé via une API reconnue."""
+        if not isinstance(expression, ast.Call):
+            return None
+        module, method = self._call_target(expression.func)
+        supported = {
+            ("requests", "Session"),
+            ("httpx", "Client"), ("httpx", "AsyncClient"),
+            ("aiohttp", "ClientSession"),
+            ("urllib3", "PoolManager"),
+        }
+        if (module, method) in supported:
+            return f"{module}.{method}"
+        return None
+
     def _flag(self, node: ast.AST, rule: str, severity: str, message: str, fix: str) -> None:
         self.result.add(self.filename, getattr(node, "lineno", 0), rule, severity, message, fix)
 
@@ -390,6 +407,13 @@ class _Visitor(ast.NodeVisitor):
                     self.instance_aliases.pop(target.id, None)
                     self.instance_path_attrs.pop(target.id, None)
                     self.instance_sql_attrs.pop(target.id, None)
+                client_type = self._http_client_type(node.value)
+                if client_type:
+                    self.http_client_types[target.id] = client_type
+                elif isinstance(node.value, ast.Name) and node.value.id in self.http_client_types:
+                    self.http_client_types[target.id] = self.http_client_types[node.value.id]
+                else:
+                    self.http_client_types.pop(target.id, None)
                 if kind:
                     self.dynamic_sql_names[target.id] = kind
                 else:
@@ -518,6 +542,7 @@ class _Visitor(ast.NodeVisitor):
             "uploaded_files_collection_names", "unsafe_upload_filename_names",
             "untrusted_self_attrs", "dynamic_sql_self_attrs",
             "instance_classes", "instance_aliases", "instance_path_attrs", "instance_sql_attrs",
+            "http_client_types",
         )
         return {
             name: getattr(self, name).copy()
@@ -542,6 +567,7 @@ class _Visitor(ast.NodeVisitor):
             self.dynamic_sql_names.pop(name, None)
             self.module_aliases.pop(name, None)
             self.imported_names.pop(name, None)
+            self.http_client_types.pop(name, None)
             for collection in (
                 self.static_template_names, self.unsafe_template_names,
                 self.untrusted_path_names, self.pathlib_path_names,
@@ -1119,6 +1145,21 @@ class _Visitor(ast.NodeVisitor):
 
         # Couvre les appels chaînés aiohttp.ClientSession().get(...) et
         # urllib3.PoolManager().request(...), sans supposer le type de tout objet.
+        if (
+            not is_http_sink
+            and isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id in self.http_client_types
+        ):
+            client_type = self.http_client_types[func.value.id]
+            supported_methods = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
+            if method in supported_methods and client_type != "urllib3.PoolManager" or (
+                method == "request" and client_type == "urllib3.PoolManager"
+            ):
+                is_http_sink = True
+                url_index = 1 if method == "request" else 0
+                url_expression = node.args[url_index] if len(node.args) > url_index else None
+
         if (
             not is_http_sink
             and isinstance(func, ast.Attribute)
