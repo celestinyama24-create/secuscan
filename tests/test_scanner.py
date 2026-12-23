@@ -288,11 +288,11 @@ def test_does_not_flag_request_data_not_used_as_file_path(tmp_path):
 def test_detects_path_traversal_through_intermediate_variables(tmp_path):
     findings = _scan(
         tmp_path,
-        "from flask import request\\n"
-        "import os\\n"
-        "filename = request.args.get('file')\\n"
-        "path = os.path.join('/srv/uploads', filename)\\n"
-        "open(path)\\n",
+        "from flask import request\n"
+        "import os\n"
+        "filename = request.args.get('file')\n"
+        "path = os.path.join('/srv/uploads', filename)\n"
+        "open(path)\n",
     )
     assert "PATH-001" in findings
 
@@ -300,10 +300,10 @@ def test_detects_path_traversal_through_intermediate_variables(tmp_path):
 def test_detects_path_traversal_through_multiple_assignments(tmp_path):
     findings = _scan(
         tmp_path,
-        "from flask import request\\n"
-        "filename = request.form.get('name')\\n"
-        "candidate = filename\\n"
-        "open(candidate)\\n",
+        "from flask import request\n"
+        "filename = request.form.get('name')\n"
+        "candidate = filename\n"
+        "open(candidate)\n",
     )
     assert "PATH-001" in findings
 
@@ -311,10 +311,10 @@ def test_detects_path_traversal_through_multiple_assignments(tmp_path):
 def test_does_not_flag_variable_after_safe_constant_reassignment(tmp_path):
     findings = _scan(
         tmp_path,
-        "from flask import request\\n"
-        "filename = request.args.get('file')\\n"
-        "filename = 'report.txt'\\n"
-        "open(filename)\\n",
+        "from flask import request\n"
+        "filename = request.args.get('file')\n"
+        "filename = 'report.txt'\n"
+        "open(filename)\n",
     )
     assert "PATH-001" not in findings
 
@@ -322,10 +322,10 @@ def test_does_not_flag_variable_after_safe_constant_reassignment(tmp_path):
 def test_detects_pathlib_path_built_from_tainted_variable(tmp_path):
     findings = _scan(
         tmp_path,
-        "from pathlib import Path\\n"
-        "from flask import request\\n"
-        "filename = request.args.get('file')\\n"
-        "candidate = Path(filename)\\n"
-        "candidate.read_text()\\n",
+        "from pathlib import Path\n"
+        "from flask import request\n"
+        "filename = request.args.get('file')\n"
+        "candidate = Path(filename)\n"
+        "candidate.read_text()\n",
     )
     assert "PATH-001" in findings
