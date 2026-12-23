@@ -788,11 +788,12 @@ class _Visitor(ast.NodeVisitor):
             client_type = self._http_client_type(value)
             for target in targets:
                 if isinstance(target, ast.Name):
-                    attribute_key = f"self.{target.id}"
-                    if client_type:
-                        self.http_client_attrs[attribute_key] = client_type
-                    else:
-                        self.http_client_attrs.pop(attribute_key, None)
+                    for receiver in ("self", "cls"):
+                        attribute_key = f"{receiver}.{target.id}"
+                        if client_type:
+                            self.http_client_attrs[attribute_key] = client_type
+                        else:
+                            self.http_client_attrs.pop(attribute_key, None)
         # Les méthodes sont visitées sans contamination globale : leur analyse
         # contextuelle sera déclenchée à l'appel d'une instance précise.
         for method_node in methods:
