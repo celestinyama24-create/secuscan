@@ -62,7 +62,7 @@ def test_baseline_detects_new_and_fixed(tmp_path: Path):
                "Préférer subprocess avec shell=False.")
 
     new_findings, fixed = diff_findings(result.findings, baseline)
-    assert [f["rule"] for f in new_findings] == ["CMD-001"]
+    assert [f.rule for f in new_findings] == ["CMD-001"]
     assert fixed == [["TLS-001", "app/views.py",
                       "verify=False désactive la vérification du certificat TLS."]]
 
@@ -70,7 +70,13 @@ def test_baseline_detects_new_and_fixed(tmp_path: Path):
 def test_baseline_ignores_line_shift(tmp_path: Path):
     from secuscan.baseline import diff_findings, load_baseline
 
-    ancien = build_report(_result_two_findings(), target="app")
+    baseline_result = ScanResult()
+    baseline_result.add(
+        "app/db.py", 12, "SQLI-002", SEV_CRITICAL,
+        "Requête SQL construite par concaténation : injection SQL possible.",
+        "Utiliser des requêtes paramétrées.",
+    )
+    ancien = build_report(baseline_result, target="app")
     baseline_file = tmp_path / "baseline.json"
     baseline_file.write_text(json.dumps(ancien), encoding="utf-8")
     baseline = load_baseline(baseline_file)
