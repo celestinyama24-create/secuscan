@@ -117,6 +117,7 @@ class _Visitor(ast.NodeVisitor):
         # Clients HTTP conservés dans des variables locales (Session/Client/PoolManager).
         self.http_client_types: dict[str, str] = {}
         self.http_client_attrs: dict[str, str] = {}
+        self.class_http_client_attrs: dict[str, dict[str, str]] = {}
 
     def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
         """Prépare les imports et les résumés locaux avant l'analyse du module."""
@@ -742,8 +743,9 @@ class _Visitor(ast.NodeVisitor):
         for statement in node.body:
             if statement not in methods:
                 self.visit(statement)
-        # Les clients HTTP déclarés au niveau de la classe sont accessibles
-        # depuis les méthodes via self.<attribut> ou cls.<attribut>.
+        # Les clients HTTP de classe sont conservés comme métadonnées afin que
+        # les sous-classes puissent hériter des attributs de leur parent.
+        class_http_clients = dict(self.class_http_client_attrs.get(parent_class, {})) if parent_class else {}
         for class_statement in node.body:
             if isinstance(class_statement, ast.Assign):
                 targets = class_statement.targets
@@ -758,12 +760,14 @@ class _Visitor(ast.NodeVisitor):
             client_type = self._http_client_type(value)
             for target in targets:
                 if isinstance(target, ast.Name):
-                    for receiver in ("self", "cls", node.name):
-                        attribute_key = f"{receiver}.{target.id}"
-                        if client_type:
-                            self.http_client_attrs[attribute_key] = client_type
-                        else:
-                            self.http_client_attrs.pop(attribute_key, None)
+                    if client_type:
+                        class_http_clients[target.id] = client_type
+                    else:
+                        class_http_clients.pop(target.id, None)
+        self.class_http_client_attrs[node.name] = class_http_clients
+        for attribute, client_type in class_http_clients.items():
+            for receiver in ("self", "cls", node.name):
+                self.http_client_attrs[f"{receiver}.{attribute}"] = client_type
         # Résout les clients HTTP construits dans __init__ pour analyser les
         # appels effectués depuis les méthodes de la même classe.
         if initializer is not None:
