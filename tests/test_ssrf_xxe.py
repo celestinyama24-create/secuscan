@@ -245,36 +245,36 @@ def test_non_client_override_through_aliased_first_parent_wins(tmp_path):
 
 def test_diamond_inheritance_uses_python_mro_for_http_client_attributes(tmp_path):
     source = (
-        "import requests\\n"
-        "from flask import request\\n"
-        "class RootGateway:\\n"
-        "    session = requests.Session()\\n"
-        "class LeftGateway(RootGateway):\\n"
-        "    session = object()\\n"
-        "class RightGateway(RootGateway):\\n"
-        "    pass\\n"
-        "class DiamondGateway(LeftGateway, RightGateway):\\n"
-        "    @staticmethod\\n"
-        "    def fetch():\\n"
-        "        return DiamondGateway.session.get(request.args.get('url'))\\n"
+        "import requests\n"
+        "from flask import request\n"
+        "class RootGateway:\n"
+        "    session = requests.Session()\n"
+        "class LeftGateway(RootGateway):\n"
+        "    session = object()\n"
+        "class RightGateway(RootGateway):\n"
+        "    pass\n"
+        "class DiamondGateway(LeftGateway, RightGateway):\n"
+        "    @staticmethod\n"
+        "    def fetch():\n"
+        "        return DiamondGateway.session.get(request.args.get('url'))\n"
     )
     assert "SSRF-001" not in _rules(tmp_path, source)
 
 
 def test_diamond_inheritance_finds_http_client_from_shared_ancestor(tmp_path):
     source = (
-        "import requests\\n"
-        "from flask import request\\n"
-        "class RootGateway:\\n"
-        "    session = requests.Session()\\n"
-        "class LeftGateway(RootGateway):\\n"
-        "    pass\\n"
-        "class RightGateway(RootGateway):\\n"
-        "    pass\\n"
-        "class DiamondGateway(LeftGateway, RightGateway):\\n"
-        "    @staticmethod\\n"
-        "    def fetch():\\n"
-        "        return DiamondGateway.session.get(request.args.get('url'))\\n"
+        "import requests\n"
+        "from flask import request\n"
+        "class RootGateway:\n"
+        "    session = requests.Session()\n"
+        "class LeftGateway(RootGateway):\n"
+        "    pass\n"
+        "class RightGateway(RootGateway):\n"
+        "    pass\n"
+        "class DiamondGateway(LeftGateway, RightGateway):\n"
+        "    @staticmethod\n"
+        "    def fetch():\n"
+        "        return DiamondGateway.session.get(request.args.get('url'))\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
