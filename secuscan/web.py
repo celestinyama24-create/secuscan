@@ -164,11 +164,17 @@ DASHBOARD_TEMPLATE = """
         </table>
       </div>
       <nav class="pagination" aria-label="{{ labels['web.pagination'] }}">
-        <a class="page-link" href="{{ previous_url or '#' }}"
-           aria-disabled="{{ 'false' if previous_url else 'true' }}">{{ labels['web.previous'] }}</a>
+        {% if previous_url %}
+        <a class="page-link" href="{{ previous_url }}">{{ labels['web.previous'] }}</a>
+        {% else %}
+        <span class="page-link" aria-disabled="true">{{ labels['web.previous'] }}</span>
+        {% endif %}
         <span class="page-status">{{ labels['web.page_status'].format(page=page_number, pages=page_count, count=filtered_scans|length) }}</span>
-        <a class="page-link" href="{{ next_url or '#' }}"
-           aria-disabled="{{ 'false' if next_url else 'true' }}">{{ labels['web.next'] }}</a>
+        {% if next_url %}
+        <a class="page-link" href="{{ next_url }}">{{ labels['web.next'] }}</a>
+        {% else %}
+        <span class="page-link" aria-disabled="true">{{ labels['web.next'] }}</span>
+        {% endif %}
       </nav>
     {% elif scans %}
       <section class="panel empty"><h2>{{ labels['web.no_filter_results'] }}</h2></section>
