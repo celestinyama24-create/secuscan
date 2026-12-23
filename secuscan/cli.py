@@ -61,7 +61,7 @@ def _print_history(history_dir: Path, language: str = "en") -> None:
             severity_label = str(severity)
         print(
             f"{entry['id']} | {entry['generated_at']} | "
-            f"{severity_label} | {entry['total_findings']} finding(s)"
+            f"{severity_label} | " + translate("cli.finding_count", language, count=entry["total_findings"])
         )
         print("    " + translate("cli.history_target", language, target=entry["target"]))
 
