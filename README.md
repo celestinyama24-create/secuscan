@@ -8,7 +8,9 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 Le tableau de bord local est disponible en anglais par défaut, en français, en espagnol et en allemand. Utilisez le sélecteur EN / FR / ES / DE dans l'en-tête, ou ouvrez directement :
 
 - `http://127.0.0.1:5000/?lang=en`
-- `http://127.0.0.1:5000/?lang=fr`\n- `http://127.0.0.1:5000/?lang=es`\n- `http://127.0.0.1:5000/?lang=de`
+- `http://127.0.0.1:5000/?lang=fr`
+- `http://127.0.0.1:5000/?lang=es`
+- `http://127.0.0.1:5000/?lang=de`
 
 Les pages de détail conservent la langue du rapport enregistré par défaut, mais le paramètre `?lang=en`, `?lang=fr`, `?lang=es` ou `?lang=de` permet de la remplacer. Le tableau de bord reste en lecture seule et écoute uniquement sur `127.0.0.1`.
 
@@ -58,7 +60,9 @@ SecuScan prend en charge l'anglais (`en`), français (`fr`), espagnol (`es`) et 
 
 ```bash
 secuscan ./mon-projet --language en
-secuscan ./mon-projet --language fr\nsecuscan ./mon-projet --language es\nsecuscan ./mon-projet --language de
+secuscan ./mon-projet --language fr
+secuscan ./mon-projet --language es
+secuscan ./mon-projet --language de
 ```
 
 L'option courte `--lang` est également disponible. La variable d'environnement `SECU_SCAN_LANG` permet de définir la langue par défaut pour la session. Les codes de langue régionaux comme `fr_FR`, `fr-CA`, `es_ES` et `de-DE` sont normalisés.
@@ -70,7 +74,9 @@ Les commandes d'historique respectent aussi `--language` / `--lang` :
 
 ```bash
 secuscan --history --language en
-secuscan --history --language fr\nsecuscan --history --language es\nsecuscan --history --language de
+secuscan --history --language fr
+secuscan --history --language es
+secuscan --history --language de
 ```
 
 Les messages de sauvegarde et les erreurs de consultation de l'historique suivent la même langue.
