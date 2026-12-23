@@ -29,7 +29,7 @@ def test_cli_english_language_output(tmp_path, capsys):
 
 def test_cli_accepts_english_fail_on_level(tmp_path):
     source = tmp_path / "app.py"
-    source.write_text("app.run(debug=True)\\n", encoding="utf-8")
+    source.write_text("app.run(debug=True)\n", encoding="utf-8")
 
     assert main([str(source), "--no-history", "--language", "en", "--fail-on", "high"]) == 0
 
