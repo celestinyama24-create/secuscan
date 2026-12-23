@@ -98,3 +98,15 @@ def test_dashboard_returns_404_for_unknown_or_invalid_scan(tmp_path):
     client = create_app(tmp_path).test_client()
     assert client.get("/scan/not-found").status_code == 404
     assert client.get("/scan/../../etc/passwd").status_code == 404
+
+
+def test_dashboard_supports_spanish_and_german(tmp_path):
+    client = create_app(tmp_path).test_client()
+    spanish = client.get("/?lang=es").get_data(as_text=True)
+    german = client.get("/?lang=de").get_data(as_text=True)
+    assert "Historial de análisis" in spanish
+    assert "Ver" in spanish
+    assert "Scan-Verlauf" in german
+    assert "Anzeigen" in german
+    assert 'lang="es"' in spanish
+    assert 'lang="de"' in german
