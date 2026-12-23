@@ -252,3 +252,8 @@ def localize_finding(finding: Any, language: str | None = None) -> dict[str, Any
     item["message"] = message
     item["fix"] = fix
     return item
+
+
+# Register additional complete locales without coupling translations to scanner rules.
+from . import i18n_extra as _i18n_extra
+_i18n_extra.install(globals())
