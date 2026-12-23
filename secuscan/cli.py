@@ -101,7 +101,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument(
         "--dependencies", action="store_true",
-        help="Auditer requirements et les lockfiles Poetry/PEP 751 avec pip-audit",
+        help="Auditer requirements et les lockfiles PEP 751 avec pip-audit",
     )
     parser.add_argument(
         "--fail-on", default="haute", choices=SEVERITY_ORDER + ("critical", "high", "medium", "low"),
