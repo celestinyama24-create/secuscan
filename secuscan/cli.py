@@ -97,8 +97,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Auditer aussi les fichiers requirements*.txt avec pip-audit",
     )
     parser.add_argument(
-        "--fail-on", default="haute", choices=SEVERITY_ORDER,
-        help="Sévérité minimale qui fait échouer le scan (défaut : haute)",
+        "--fail-on", default="haute", choices=SEVERITY_ORDER + ("critical", "high", "medium", "low"),
+        help="Sévérité minimale qui fait échouer le scan (défaut : haute/high).",
     )
     parser.add_argument("--web", action="store_true", help="Lancer le tableau de bord web local")
     parser.add_argument("--port", type=int, default=5000, help="Port du tableau de bord (défaut : 5000)")
@@ -249,7 +249,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             file=sys.stderr if args.json else sys.stdout,
         )
 
-    threshold = SEVERITY_ORDER.index(args.fail_on)
+    severity_aliases = {"critical": "critique", "high": "haute", "medium": "moyenne", "low": "faible"}
+    threshold = SEVERITY_ORDER.index(severity_aliases.get(args.fail_on, args.fail_on))
     should_fail = any(
         finding.severity in SEVERITY_ORDER[:threshold + 1]
         for finding in result.findings
