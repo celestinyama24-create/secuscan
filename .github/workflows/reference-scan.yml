@@ -81,3 +81,72 @@ jobs:
           path: artifacts/pygoat-report.json
           if-no-files-found: warn
           retention-days: 30
+
+  scan-flask-webgoat:
+    name: Static scan of the Flask WebGoat reference project
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out SecuScan
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install SecuScan only
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+
+      - name: Retrieve pinned Flask WebGoat source (no execution)
+        run: |
+          git init /tmp/flask-webgoat
+          git -C /tmp/flask-webgoat remote add origin https://github.com/ShiftLeftSecurity/flask-webgoat.git
+          git -C /tmp/flask-webgoat fetch --depth 1 origin c481018c39e76e5758fabc27efabadc34a0d4dd6
+          git -C /tmp/flask-webgoat checkout --detach FETCH_HEAD
+
+      - name: Run static scan and summarize
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          set +e
+          secuscan /tmp/flask-webgoat --json --no-history --fail-on info > artifacts/flask-webgoat-report.json
+          scan_status=$?
+          set -e
+          if [ "$scan_status" -gt 1 ]; then
+            echo "SecuScan failed with exit code $scan_status"
+            exit "$scan_status"
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path("artifacts/flask-webgoat-report.json").read_text(encoding="utf-8"))
+          summary = report["summary"]
+          lines = [
+              "## SecuScan — Flask WebGoat reference scan",
+              "",
+              "- Reference commit: `c481018c39e76e5758fabc27efabadc34a0d4dd6`",
+              f"- Total findings: **{summary['total_findings']}**",
+              f"- Highest observed severity: **{summary['risk_level']}**",
+              "",
+              "| Severity | Findings |",
+              "|---|---:|",
+          ]
+          lines.extend(f"| {severity} | {count} |" for severity, count in summary["by_severity"].items())
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary_file:
+              summary_file.write("\n".join(lines) + "\n\n")
+          print("\n".join(lines))
+          PY
+
+      - name: Upload JSON report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: secuscan-flask-webgoat-reference-report
+          path: artifacts/flask-webgoat-report.json
+          if-no-files-found: warn
+          retention-days: 30

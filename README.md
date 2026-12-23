@@ -7,7 +7,7 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 
 | Règle | Sévérité | Faille |
 |---|---|---|
-| `SQLI-001/002` | Critique | Injection SQL (f-string, concaténation, variable dans une requête) |
+| `SQLI-001/002` | Critique | Injection SQL (f-string, concaténation, variable dans une requête, wrappers usuels `query_db`/`execute_query`/`run_query`) |
 | `SEC-001` | Critique | Secret codé en dur (mot de passe, clé API, token) |
 | `SEC-002` | Critique | Identifiants intégrés dans une URL de base de données |
 | `CMD-001/002/003` | Critique / Haute | Injection de commandes (`os.system`, `subprocess` avec `shell=True`, `os.popen`, `asyncio.create_subprocess_shell`) |
@@ -124,9 +124,9 @@ pytest
 
 ## Validation sur un projet de référence
 
-Le workflow GitHub Actions **Reference security scan** analyse automatiquement après les changements du moteur, ou sur demande, les sources d'un instantané épinglé du projet volontairement vulnérable [PyGoat](https://github.com/vulnerable-apps/pygoat). Il s'exécute après les modifications du moteur sur `main`, ou manuellement depuis l'onglet Actions.
+Le workflow GitHub Actions **Reference security scan** analyse automatiquement après les changements du moteur, ou sur demande, deux instantanés épinglés : le projet Django volontairement vulnérable [PyGoat](https://github.com/vulnerable-apps/pygoat) et l'application Flask d'entraînement [Flask WebGoat](https://github.com/ShiftLeftSecurity/flask-webgoat).
 
-Le workflow télécharge uniquement le code source, n'installe pas les dépendances de PyGoat et n'exécute pas l'application. Il conserve le rapport JSON comme artefact GitHub pendant 30 jours. Ce benchmark permet de suivre les constats au fil des évolutions ; il ne constitue ni une certification ni une preuve d'absence de faux négatifs.
+Le workflow télécharge uniquement les sources, n'installe pas les dépendances des projets cibles et n'exécute aucune application. Il conserve deux rapports JSON comme artefacts GitHub pendant 30 jours. Ces benchmarks permettent de suivre les constats au fil des évolutions ; ils ne constituent ni une certification ni une preuve d'absence de faux négatifs.
 
 ## Licence
 
