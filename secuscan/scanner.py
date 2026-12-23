@@ -201,16 +201,18 @@ class _Visitor(ast.NodeVisitor):
             sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
             path_tainted = any(path_probe._contains_request_path(expr) for expr in expressions)
             sql_tainted = any(sql_probe._contains_dynamic_sql(expr) for expr in expressions)
+            sql_constructed = any(_sql_expression_kind(expr) is not None for expr in expressions)
             if path_tainted or sql_tainted:
-                summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted})
+                summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted, "sql_constructed": sql_constructed})
         direct = _Visitor(self.filename, ScanResult())
         direct.module_aliases = self.module_aliases.copy()
         direct.imported_names = self.imported_names.copy()
         direct.function_return_summaries = self.function_return_summaries.copy()
         direct_path = any(direct._contains_request_path(expr) for expr in expressions)
         direct_sql = any(direct._contains_dynamic_sql(expr) for expr in expressions)
+        direct_sql_constructed = any(_sql_expression_kind(expr) is not None for expr in expressions)
         if direct_path or direct_sql:
-            summaries.append({"index": None, "name": None, "path_tainted": direct_path, "sql_tainted": direct_sql})
+            summaries.append({"index": None, "name": None, "path_tainted": direct_path, "sql_tainted": direct_sql, "sql_constructed": direct_sql_constructed})
         if summaries:
             self.function_return_summaries[node.name] = summaries
         else:
@@ -597,6 +599,8 @@ class _Visitor(ast.NodeVisitor):
                 for summary in self.function_return_summaries.get(target, []):
                     if not summary["sql_tainted"]:
                         continue
+                    if summary.get("sql_constructed"):
+                        return True
                     index = summary["index"]
                     if index is None:
                         return True
