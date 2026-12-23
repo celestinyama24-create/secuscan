@@ -105,8 +105,8 @@ def test_dashboard_supports_spanish_and_german(tmp_path):
     spanish = client.get("/?lang=es").get_data(as_text=True)
     german = client.get("/?lang=de").get_data(as_text=True)
     assert "Historial de análisis" in spanish
-    assert "Ver" in spanish
+    assert "Idioma" in spanish
     assert "Scan-Verlauf" in german
-    assert "Anzeigen" in german
+    assert "Sprache" in german
     assert 'lang="es"' in spanish
     assert 'lang="de"' in german
