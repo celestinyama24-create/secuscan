@@ -660,7 +660,7 @@ def test_detects_sql_injection_through_instance_attribute_across_methods(tmp_pat
         tmp_path,
         "class Repository:\n"
         "    def __init__(self, name):\n"
-        "        self.query = f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "        self.query = 'SELECT * FROM users WHERE name = ' + name\n"
         "    def search(self):\n"
         "        cursor.execute(self.query)\n"
         "Repository(user_input).search()\n",
