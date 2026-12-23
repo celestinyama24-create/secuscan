@@ -232,7 +232,7 @@ def install(namespace):
             rule, (item.get("message", ""), item.get("fix", ""))
         )
         if rule == "SEC-001":
-            match = re.search(r"«\\s*([^»]+?)\\s*»", original)
+            match = re.search(r"«\s*([^»]+?)\s*»", original)
             if match:
                 name = match.group(1)
                 message = (
@@ -240,14 +240,14 @@ def install(namespace):
                     if locale == "es" else f"Fest codiertes Geheimnis im Quellcode erkannt: {name}."
                 )
         elif rule == "CMD-003":
-            match = re.match(r"([\\w.]+)", original)
+            match = re.match(r"([\w.]+)", original)
             if match:
                 message = (
                     f"{match.group(1)} ejecuta un comando de shell; podría permitir inyección de comandos."
                     if locale == "es" else f"{match.group(1)} führt einen Shell-Befehl aus; Command Injection ist möglicherweise möglich."
                 )
         elif rule == "COOKIE-001":
-            match = re.search(r"cookie sensible «\\s*([^»]+)\\s*»", original, re.IGNORECASE)
+            match = re.search(r"cookie sensible «\s*([^»]+)\s*»", original, re.IGNORECASE)
             if match:
                 name = match.group(1)
                 message = (
