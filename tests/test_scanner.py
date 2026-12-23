@@ -1106,3 +1106,45 @@ def test_reassigning_local_http_client_alias_clears_tracking(tmp_path):
         "        session.get(request.args.get('url'))\n",
     )
     assert "SSRF-001" not in findings
+
+
+
+def test_detects_ssrf_through_chained_requests_session_call(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "requests.Session().get(request.args.get('url'))\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_chained_httpx_client_request(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import httpx\n"
+        "httpx.Client().request('GET', request.args.get('url'))\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_chained_httpx_async_client_call(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import httpx\n"
+        "httpx.AsyncClient().get(request.args.get('url'))\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_does_not_flag_safe_url_through_chained_requests_or_httpx_clients(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\n"
+        "import httpx\n"
+        "requests.Session().get('https://api.example.com/status')\n"
+        "httpx.Client().get('https://api.example.com/status')\n",
+    )
+    assert "SSRF-001" not in findings
