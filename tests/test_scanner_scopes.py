@@ -175,13 +175,13 @@ def test_request_taint_reaches_path_sink_through_local_helper(tmp_path):
 
 def test_dynamic_sql_reaches_sql_sink_through_local_helper(tmp_path):
     source = (
-        "def execute_query(query):\\n"
+        "def run_statement(query):\\n"
         "    cursor.execute(query)\\n"
         "def search(name):\\n"
         '    query = f"SELECT * FROM users WHERE name = {name}"\\n'
-        "    execute_query(query)\\n"
+        "    run_statement(query)\\n"
     )
-    assert "SQLI-001" in _rules(tmp_path, source)
+    assert "SQLI-002" in _rules(tmp_path, source)
 
 
 def test_safe_argument_does_not_trigger_local_helper_summary(tmp_path):
