@@ -15,8 +15,9 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
 | `SSRF-001` | Haute | URL issue d'une requête transmise directement à `requests` ou `httpx` |
-| `XXE-001` | Haute | Activation explicite des entités XML externes dans un parseur SAX 
-| `CSRF-001` | Moyenne | Vue Django décorée avec `csrf_exempt` (à vérifier selon les protections alternatives) |\n| `COOKIE-001` | Moyenne | Cookie de session/authentification sans attributs `Secure` et/ou `HttpOnly` explicites |
+| `XXE-001` | Haute | Activation explicite des entités XML externes dans un parseur SAX |
+| `CSRF-001` | Moyenne | Vue Django décorée avec `csrf_exempt` (à vérifier selon les protections alternatives) |
+| `COOKIE-001` | Moyenne | Cookie de session/authentification sans attributs `Secure` et/ou `HttpOnly` explicites |
 | `UPLOAD-001` | Haute | Enregistrement d'un téléversement avec un nom fourni par l'utilisateur sans assainissement détecté |
 | `UPLOAD-002` | Moyenne | Utilisation du type MIME déclaré par le client dans une décision de validation (à confirmer par une vérification indépendante du contenu) |
 | `UPLOAD-003` | Info | Absence de limite Flask `MAX_CONTENT_LENGTH` repérée dans le code analysé malgré un téléversement |
