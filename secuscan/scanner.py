@@ -198,15 +198,118 @@ class _Visitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:  # noqa: N802
-        # Couvre aussi les déclarations annotées : PASSWORD: str = "secret".
+        # Couvre les déclarations annotées pour les mêmes flux que les affectations simples.
         if node.value is not None:
             if isinstance(node.target, ast.Name):
-                if self._contains_request_path(node.value):
-                    self.untrusted_path_names.add(node.target.id)
+                name = node.target.id
+                kind = _sql_expression_kind(node.value)
+                if kind:
+                    self.dynamic_sql_names[name] = kind
                 else:
-                    self.untrusted_path_names.discard(node.target.id)
+                    self.dynamic_sql_names.pop(name, None)
+                if self._contains_request_path(node.value):
+                    self.untrusted_path_names.add(name)
+                else:
+                    self.untrusted_path_names.discard(name)
+                if self._contains_request_path(node.value) and self._is_pathlib_constructor(node.value):
+                    self.pathlib_path_names.add(name)
+                else:
+                    self.pathlib_path_names.discard(name)
+                if self._contains_uploaded_file(node.value):
+                    self.upload_file_names.add(name)
+                else:
+                    self.upload_file_names.discard(name)
+                if self._is_uploaded_files_collection(node.value):
+                    self.uploaded_files_collection_names.add(name)
+                else:
+                    self.uploaded_files_collection_names.discard(name)
+                if self._contains_unsafe_upload_filename(node.value):
+                    self.unsafe_upload_filename_names.add(name)
+                else:
+                    self.unsafe_upload_filename_names.discard(name)
+                if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                    self.static_template_names.add(name)
+                    if re.search(r"\\|\\s*safe\\b", node.value.value):
+                        self.unsafe_template_names.add(name)
+                    else:
+                        self.unsafe_template_names.discard(name)
+                else:
+                    self.static_template_names.discard(name)
+                    self.unsafe_template_names.discard(name)
             self._check_secret_assignment(node.target, node.value, node)
         self.generic_visit(node)
+
+    def _scope_snapshot(self) -> dict[str, object]:
+        """Copie les états locaux afin qu'une fonction n'empoisonne pas l'analyse d'une autre."""
+        names = (
+            "dynamic_sql_names", "module_aliases", "imported_names",
+            "static_template_names", "unsafe_template_names",
+            "untrusted_path_names", "pathlib_path_names", "upload_file_names",
+            "uploaded_files_collection_names", "unsafe_upload_filename_names",
+        )
+        return {
+            name: getattr(self, name).copy()
+            for name in names
+        }
+
+    def _restore_scope(self, snapshot: dict[str, object]) -> None:
+        for name, value in snapshot.items():
+            setattr(self, name, value)
+
+    def _clear_shadowed_names(self, arguments: ast.arguments) -> None:
+        """Un paramètre local masque toute variable de même nom du module."""
+        names = {
+            arg.arg for arg in (
+                list(arguments.posonlyargs) + list(arguments.args)
+                + list(arguments.kwonlyargs)
+                + ([arguments.vararg] if arguments.vararg else [])
+                + ([arguments.kwarg] if arguments.kwarg else [])
+            )
+        }
+        for name in names:
+            self.dynamic_sql_names.pop(name, None)
+            self.module_aliases.pop(name, None)
+            self.imported_names.pop(name, None)
+            for collection in (
+                self.static_template_names, self.unsafe_template_names,
+                self.untrusted_path_names, self.pathlib_path_names,
+                self.upload_file_names, self.uploaded_files_collection_names,
+                self.unsafe_upload_filename_names,
+            ):
+                collection.discard(name)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:  # noqa: N802
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+        for default in list(node.args.defaults) + [
+            value for value in node.args.kw_defaults if value is not None
+        ]:
+            self.visit(default)
+        for argument in ast.walk(node.args):
+            if isinstance(argument, ast.arg) and argument.annotation is not None:
+                self.visit(argument.annotation)
+        if node.returns is not None:
+            self.visit(node.returns)
+        snapshot = self._scope_snapshot()
+        self._clear_shadowed_names(node.args)
+        for statement in node.body:
+            self.visit(statement)
+        self._restore_scope(snapshot)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:  # noqa: N802
+        self.visit_FunctionDef(node)  # type: ignore[arg-type]
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:  # noqa: N802
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+        for base in node.bases:
+            self.visit(base)
+        for keyword in node.keywords:
+            self.visit(keyword.value)
+        snapshot = self._scope_snapshot()
+        for statement in node.body:
+            self.visit(statement)
+        self._restore_scope(snapshot)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> None:  # noqa: N802
         if isinstance(node.target, ast.Name):
