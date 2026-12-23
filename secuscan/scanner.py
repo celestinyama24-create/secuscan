@@ -742,6 +742,28 @@ class _Visitor(ast.NodeVisitor):
         for statement in node.body:
             if statement not in methods:
                 self.visit(statement)
+        # Les clients HTTP déclarés au niveau de la classe sont accessibles
+        # depuis les méthodes via self.<attribut> ou cls.<attribut>.
+        for class_statement in node.body:
+            if isinstance(class_statement, ast.Assign):
+                targets = class_statement.targets
+                value = class_statement.value
+            elif isinstance(class_statement, ast.AnnAssign):
+                targets = [class_statement.target]
+                value = class_statement.value
+            else:
+                continue
+            if value is None:
+                continue
+            client_type = self._http_client_type(value)
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    for receiver in ("self", "cls"):
+                        attribute_key = f"{receiver}.{target.id}"
+                        if client_type:
+                            self.http_client_attrs[attribute_key] = client_type
+                        else:
+                            self.http_client_attrs.pop(attribute_key, None)
         # Résout les clients HTTP construits dans __init__ pour analyser les
         # appels effectués depuis les méthodes de la même classe.
         if initializer is not None:
@@ -768,28 +790,6 @@ class _Visitor(ast.NodeVisitor):
                         if not client_type and isinstance(value, ast.Attribute):
                             client_type = self.http_client_attrs.get(ast.unparse(value))
                         attribute_key = ast.unparse(target)
-                        if client_type:
-                            self.http_client_attrs[attribute_key] = client_type
-                        else:
-                            self.http_client_attrs.pop(attribute_key, None)
-        # Les clients HTTP déclarés au niveau de la classe sont accessibles
-        # depuis les méthodes via self.<attribut> ou cls.<attribut>.
-        for class_statement in node.body:
-            if isinstance(class_statement, ast.Assign):
-                targets = class_statement.targets
-                value = class_statement.value
-            elif isinstance(class_statement, ast.AnnAssign):
-                targets = [class_statement.target]
-                value = class_statement.value
-            else:
-                continue
-            if value is None:
-                continue
-            client_type = self._http_client_type(value)
-            for target in targets:
-                if isinstance(target, ast.Name):
-                    for receiver in ("self", "cls"):
-                        attribute_key = f"{receiver}.{target.id}"
                         if client_type:
                             self.http_client_attrs[attribute_key] = client_type
                         else:
