@@ -18,7 +18,7 @@ def test_cli_returns_zero_when_no_finding(tmp_path, capsys):
 
 def test_cli_english_language_output(tmp_path, capsys):
     source = tmp_path / "app.py"
-    source.write_text('SECRET_KEY = "example-secret-value"\\n', encoding="utf-8")
+    source.write_text('SECRET_KEY = "example-secret-value"\n', encoding="utf-8")
 
     assert main([str(source), "--no-history", "--language", "en"]) == 1
     output = capsys.readouterr().out
