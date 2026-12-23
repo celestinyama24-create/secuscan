@@ -102,9 +102,12 @@ class _Visitor(ast.NodeVisitor):
                 module, _, member = imported.rpartition(".")
                 return module, member
             return None, func.id
-        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
-            module = self.module_aliases.get(func.value.id, func.value.id)
-            return module, func.attr
+        if isinstance(func, ast.Attribute):
+            if isinstance(func.value, ast.Name):
+                module = self.module_aliases.get(func.value.id, func.value.id)
+                return module, func.attr
+            # Les API Django ORM sont souvent imbriquées : Model.objects.raw(...).
+            return None, func.attr
         return None, None
 
     def _flag(self, node: ast.AST, rule: str, severity: str, message: str, fix: str) -> None:
