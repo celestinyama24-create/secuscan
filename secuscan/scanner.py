@@ -413,6 +413,8 @@ class _Visitor(ast.NodeVisitor):
                     self.http_client_types[target.id] = client_type
                 elif isinstance(node.value, ast.Name) and node.value.id in self.http_client_types:
                     self.http_client_types[target.id] = self.http_client_types[node.value.id]
+                elif isinstance(node.value, ast.Attribute) and ast.unparse(node.value) in self.http_client_attrs:
+                    self.http_client_types[target.id] = self.http_client_attrs[ast.unparse(node.value)]
                 else:
                     self.http_client_types.pop(target.id, None)
                 if kind:
@@ -524,6 +526,8 @@ class _Visitor(ast.NodeVisitor):
                     self.http_client_types[name] = client_type
                 elif isinstance(node.value, ast.Name) and node.value.id in self.http_client_types:
                     self.http_client_types[name] = self.http_client_types[node.value.id]
+                elif isinstance(node.value, ast.Attribute) and ast.unparse(node.value) in self.http_client_attrs:
+                    self.http_client_types[name] = self.http_client_attrs[ast.unparse(node.value)]
                 else:
                     self.http_client_types.pop(name, None)
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
