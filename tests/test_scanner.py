@@ -383,3 +383,37 @@ def test_does_not_flag_uploaded_file_saved_to_server_generated_name(tmp_path):
         "uploaded.save('/srv/uploads/generated-123.bin')\n",
     )
     assert "UPLOAD-001" not in findings
+
+
+def test_detects_uploaded_file_through_request_files_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "files = request.files\n"
+        "uploaded = files.get('document')\n"
+        "uploaded.save('/srv/uploads/' + uploaded.filename)\n",
+    )
+    assert "UPLOAD-001" in findings
+
+
+def test_detects_uploaded_file_through_alias_and_intermediate_filename(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "uploads = request.files\n"
+        "document = uploads['document']\n"
+        "name = document.filename\n"
+        "document.save('/srv/uploads/' + name)\n",
+    )
+    assert "UPLOAD-001" in findings
+
+
+def test_does_not_flag_server_named_file_from_request_files_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "files = request.files\n"
+        "uploaded = files.get('document')\n"
+        "uploaded.save('/srv/uploads/generated-id.bin')\n",
+    )
+    assert "UPLOAD-001" not in findings
