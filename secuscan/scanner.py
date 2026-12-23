@@ -81,6 +81,7 @@ class _Visitor(ast.NodeVisitor):
         self.untrusted_path_names: set[str] = set()
         self.pathlib_path_names: set[str] = set()
         self.upload_file_names: set[str] = set()
+        self.uploaded_files_collection_names: set[str] = set()
         self.unsafe_upload_filename_names: set[str] = set()
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
@@ -156,6 +157,7 @@ class _Visitor(ast.NodeVisitor):
         is_untrusted_path = self._contains_request_path(node.value)
         is_tainted_pathlib_path = is_untrusted_path and self._is_pathlib_constructor(node.value)
         is_upload_file = self._contains_uploaded_file(node.value)
+        is_uploaded_files_collection = self._is_uploaded_files_collection(node.value)
         is_unsafe_upload_filename = self._contains_unsafe_upload_filename(node.value)
         for target in node.targets:
             if isinstance(target, ast.Name):
@@ -175,6 +177,10 @@ class _Visitor(ast.NodeVisitor):
                     self.upload_file_names.add(target.id)
                 else:
                     self.upload_file_names.discard(target.id)
+                if is_uploaded_files_collection:
+                    self.uploaded_files_collection_names.add(target.id)
+                else:
+                    self.uploaded_files_collection_names.discard(target.id)
                 if is_unsafe_upload_filename:
                     self.unsafe_upload_filename_names.add(target.id)
                 else:
@@ -208,11 +214,26 @@ class _Visitor(ast.NodeVisitor):
                 self.untrusted_path_names.add(node.target.id)
         self.generic_visit(node)
 
-    def _contains_uploaded_file(self, node: ast.AST) -> bool:
-        """Repère un objet fichier provenant de request.files."""
+    def _is_uploaded_files_collection(self, node: ast.AST) -> bool:
+        """Repère request.files, y compris lorsqu'une variable en conserve l'alias."""
         for item in ast.walk(node):
-            if isinstance(item, ast.Name) and item.id in self.upload_file_names:
+            if isinstance(item, ast.Name) and item.id in self.uploaded_files_collection_names:
                 return True
+            if (
+                isinstance(item, ast.Attribute)
+                and item.attr in {"files", "FILES"}
+                and isinstance(item.value, ast.Name)
+                and item.value.id == "request"
+            ):
+                return True
+        return False
+
+    def _contains_uploaded_file(self, node: ast.AST) -> bool:
+        """Repère un objet fichier provenant de request.files ou d'un alias local."""
+        for item in ast.walk(node):
+            if isinstance(item, ast.Name):
+                if item.id in self.upload_file_names or item.id in self.uploaded_files_collection_names:
+                    return True
             if (
                 isinstance(item, ast.Attribute)
                 and item.attr in {"files", "FILES"}
