@@ -64,9 +64,19 @@ SECRET_NAMES = re.compile(
 
 
 def _sql_expression_kind(node: ast.AST) -> Optional[str]:
+    """Classifie les constructions SQL dynamiques les plus courantes."""
     if isinstance(node, ast.JoinedStr):
         return "f-string"
     if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):
+        return "concaténation/formatage"
+    # str.format()/format_map() produisent aussi une chaîne SQL dynamique.
+    # Exiger au moins une valeur évite de signaler un formatage sans donnée.
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in {"format", "format_map"}
+        and (node.args or node.keywords)
+    ):
         return "concaténation/formatage"
     return None
 
