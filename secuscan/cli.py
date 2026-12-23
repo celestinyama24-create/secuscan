@@ -69,6 +69,22 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Enregistrer aussi le rapport au format PDF (nécessite secuscan[pdf])",
     )
     parser.add_argument(
+        "--sarif", metavar="FICHIER",
+        help="Enregistrer aussi les résultats au format SARIF 2.1.0 (GitHub Code Scanning)",
+    )
+    parser.add_argument(
+        "--baseline", metavar="RAPPORT", type=Path,
+        help="Rapport JSON d'un scan précédent : seuls les nouveaux constats sont signalés",
+    )
+    parser.add_argument(
+        "--client", metavar="NOM", default="",
+        help="Nom du client, inscrit dans le rapport (mode audit)",
+    )
+    parser.add_argument(
+        "--engagement", metavar="REF", default="",
+        help="Référence de mission, inscrite dans le rapport (mode audit)",
+    )
+    parser.add_argument(
         "--dependencies", action="store_true",
         help="Auditer aussi les fichiers requirements*.txt avec pip-audit",
     )
@@ -100,7 +116,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not 1 <= args.port <= 65535:
         parser.error("--port doit être compris entre 1 et 65535.")
     if args.web:
-        if (args.path or args.json or args.pdf or args.dependencies or args.history
+        if (args.path or args.json or args.pdf or args.sarif or args.baseline
+                or args.client or args.engagement or args.dependencies or args.history
                 or args.show_history or args.no_history):
             parser.error("--web ne se combine pas avec les options d'analyse ou d'historique.")
         try:
@@ -119,7 +136,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.history and args.show_history:
         parser.error("--history et --show-history ne peuvent pas être utilisés ensemble.")
     if args.history or args.show_history:
-        if args.path or args.json or args.pdf or args.dependencies or args.no_history:
+        if args.path or args.json or args.pdf or args.sarif or args.baseline or args.dependencies or args.no_history:
             parser.error("Les commandes d'historique ne se combinent pas avec les options d'analyse.")
         try:
             if args.history:
@@ -154,7 +171,25 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return EXIT_ERROR
             result.findings.extend(dependency_result.findings)
 
-    payload = build_report(result, target=str(root))
+    fixed_keys: list = []
+    if args.baseline:
+        from .baseline import diff_findings, load_baseline
+        try:
+            baseline_keys = load_baseline(args.baseline)
+        except (OSError, ValueError) as exc:
+            print(f"Erreur de ligne de base : {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        new_findings, fixed_keys = diff_findings(result.findings, baseline_keys)
+        result.findings = new_findings
+
+    payload = build_report(result, target=str(root), client=args.client, engagement=args.engagement)
+    if args.baseline:
+        payload["baseline"] = {
+            "reference": str(args.baseline),
+            "new_findings": len(result.findings),
+            "fixed_findings": len(fixed_keys),
+        }
+
     if not args.no_history:
         try:
             scan_id = save_report(payload, args.history_dir)
@@ -165,6 +200,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         except OSError as exc:
             print(f"Impossible d'enregistrer l'historique : {exc}", file=sys.stderr)
             return EXIT_ERROR
+
+    if args.sarif:
+        from .sarif import export_sarif
+        try:
+            sarif_path = export_sarif(payload, args.sarif)
+        except OSError as exc:
+            print(f"Erreur lors de la création du SARIF : {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        print(
+            f"Rapport SARIF enregistré : {sarif_path}",
+            file=sys.stderr if args.json else sys.stdout,
+        )
 
     if args.pdf:
         try:
@@ -186,6 +233,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     elif not args.pdf:
         _print_text(result)
+
+    if args.baseline:
+        print(
+            f"Ligne de base : {payload['baseline']['new_findings']} nouveau(x) constat(s), "
+            f"{payload['baseline']['fixed_findings']} corrigé(s).",
+            file=sys.stderr if args.json else sys.stdout,
+        )
 
     threshold = SEVERITY_ORDER.index(args.fail_on)
     should_fail = any(

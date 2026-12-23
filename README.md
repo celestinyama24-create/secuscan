@@ -67,6 +67,42 @@ La sortie JSON produit un rapport versionné contenant la cible, la date UTC de 
 
 Codes de sortie : `0` = aucun constat au-dessus du seuil, `1` = constats détectés, `2` = erreur d'audit.
 
+## Ligne de base, export SARIF et rapport client
+
+### Ligne de base (`--baseline`)
+
+Enregistrez le rapport d'un premier scan, puis comparez les scans suivants à cette référence :
+
+```bash
+secuscan ./mon-projet --json --no-history > baseline.json
+
+# Scans suivants : seuls les NOUVEAUX constats sont signalés
+secuscan ./mon-projet --baseline baseline.json
+```
+
+Avec une ligne de base :
+
+- le rapport ne contient que les constats nouveaux par rapport à la référence ;
+- les constats de la référence disparus du scan courant sont comptés comme **corrigés** ;
+- le code de sortie ne tient compte que des nouveaux constats, ce qui permet de bloquer une CI sur les régressions sans être bloqué par la dette existante ;
+- la clé d'un constat repose sur (règle, fichier, message) : un simple décalage de lignes n'est pas compté comme une régression.
+
+### Export SARIF (`--sarif`)
+
+```bash
+secuscan ./mon-projet --sarif rapport.sarif
+```
+
+Le format SARIF 2.1.0 est celui de GitHub Code Scanning : il suffit de l'envoyer avec `github/codeql-action/upload-sarif` pour voir les constats dans l'onglet **Security** du dépôt et dans les pull requests.
+
+### Rapport client (`--client`, `--engagement`)
+
+```bash
+secuscan ./mon-projet --client "ACME SARL" --engagement "AUD-2026-001" --pdf rapport-acme.pdf
+```
+
+Les métadonnées client et référence de mission sont inscrites dans le rapport JSON (`engagement`) et conservées dans l'historique : chaque analyse enregistrée reste rattachable à une mission.
+
 ## Tableau de bord web local
 
 Installez l'option web puis démarrez le tableau de bord :

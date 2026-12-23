@@ -17,7 +17,12 @@ from .scanner import (
 from .severity import SEVERITY_ORDER
 
 
-def build_report(result: ScanResult, target: str = "") -> Dict[str, Any]:
+def build_report(
+    result: ScanResult,
+    target: str = "",
+    client: str = "",
+    engagement: str = "",
+) -> Dict[str, Any]:
     """Construit un rapport JSON-compatible sans calculer de score arbitraire."""
     counts = {severity: 0 for severity in SEVERITY_ORDER}
     for finding in result.findings:
@@ -30,8 +35,8 @@ def build_report(result: ScanResult, target: str = "") -> Dict[str, Any]:
     )
     risk_level = highest or "aucun"
 
-    return {
-        "schema_version": "1.0",
+    payload: Dict[str, Any] = {
+        "schema_version": "1.1",
         "tool": "secuscan",
         "version": __version__,
         "target": str(Path(target)) if target else "",
@@ -53,3 +58,6 @@ def build_report(result: ScanResult, target: str = "") -> Dict[str, Any]:
             for finding in result.findings
         ],
     }
+    if client or engagement:
+        payload["engagement"] = {"client": client, "reference": engagement}
+    return payload
