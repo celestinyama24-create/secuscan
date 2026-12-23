@@ -87,50 +87,62 @@ def test_annotated_static_template_with_safe_filter_is_flagged(tmp_path):
 
 def test_request_taint_is_preserved_when_only_one_if_branch_is_untrusted(tmp_path):
     source = (
-        "from flask import request\\n"
-        "import requests\\n"
-        "def fetch(flag):\\n"
-        "    if flag:\\n"
-        "        target = request.args.get('url')\\n"
-        "    else:\\n"
-        "        target = 'https://example.com'\\n"
-        "    requests.get(target)\\n"
+        "from flask import request\n"
+        "import requests\n"
+        "def fetch(flag):\n"
+        "    if flag:\n"
+        "        target = request.args.get('url')\n"
+        "    else:\n"
+        "        target = 'https://example.com'\n"
+        "    requests.get(target)\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
 
 def test_path_taint_is_preserved_when_only_one_if_branch_is_untrusted(tmp_path):
     source = (
-        "from flask import request\\n"
-        "def read_file(flag):\\n"
-        "    if flag:\\n"
-        "        target = request.args.get('file')\\n"
-        "    else:\\n"
-        "        target = '/srv/reports/default.txt'\\n"
-        "    return open(target).read()\\n"
+        "from flask import request\n"
+        "def read_file(flag):\n"
+        "    if flag:\n"
+        "        target = request.args.get('file')\n"
+        "    else:\n"
+        "        target = '/srv/reports/default.txt'\n"
+        "    return open(target).read()\n"
     )
     assert "PATH-001" in _rules(tmp_path, source)
 
 
 def test_dynamic_sql_taint_is_preserved_across_if_else(tmp_path):
     source = (
-        "def search(flag, name):\\n"
-        "    if flag:\\n"
-        '        query = f"SELECT * FROM users WHERE name = {name}"\\n'
-        "    else:\\n"
-        "        query = 'SELECT * FROM users'\\n"
-        "    cursor.execute(query)\\n"
+        "def search(flag, name):\n"
+        "    if flag:\n"
+        '        query = f"SELECT * FROM users WHERE name = {name}"\n'
+        "    else:\n"
+        "        query = 'SELECT * FROM users'\n"
+        "    cursor.execute(query)\n"
     )
     assert "SQLI-001" in _rules(tmp_path, source)
 
 
 def test_static_paths_in_both_if_branches_are_not_flagged(tmp_path):
     source = (
-        "def read_file(flag):\\n"
-        "    if flag:\\n"
-        "        target = '/srv/reports/a.txt'\\n"
-        "    else:\\n"
-        "        target = '/srv/reports/b.txt'\\n"
-        "    return open(target).read()\\n"
+        "def read_file(flag):\n"
+        "    if flag:\n"
+        "        target = '/srv/reports/a.txt'\n"
+        "    else:\n"
+        "        target = '/srv/reports/b.txt'\n"
+        "    return open(target).read()\n"
     )
     assert "PATH-001" not in _rules(tmp_path, source)
+
+
+def test_dynamic_sql_taint_survives_different_dynamic_branches(tmp_path):
+    source = (
+        "def search(flag, name):\\n"
+        '    if flag:\\n'
+        '        query = f"SELECT * FROM users WHERE name = {name}"\\n'
+        "    else:\\n"
+        '        query = "SELECT * FROM users WHERE name = {}".format(name)\\n'
+        "    cursor.execute(query)\\n"
+    )
+    assert {"SQLI-001", "SQLI-002"} & _rules(tmp_path, source)
