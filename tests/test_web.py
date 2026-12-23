@@ -157,3 +157,58 @@ def test_dashboard_filter_controls_are_translated(tmp_path):
     ):
         page = client.get(f"/?lang={language}").get_data(as_text=True)
         assert expected in page
+
+
+
+def test_dashboard_paginates_all_history_and_preserves_filters(tmp_path):
+    from datetime import timedelta
+    from datetime import datetime, timezone
+
+    base = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    for index in range(25):
+        report = sample_report()
+        report["target"] = f"/projects/project-{index:02d}"
+        report["generated_at"] = (base + timedelta(minutes=index)).isoformat()
+        save_report(report, tmp_path)
+
+    client = create_app(tmp_path).test_client()
+    first = client.get("/?lang=fr")
+    first_page = first.get_data(as_text=True)
+    assert first.status_code == 200
+    assert "Page 1 sur 2 · 25 analyses" in first_page
+    assert "/projects/project-24" in first_page
+    assert "/projects/project-05" in first_page
+    assert "/projects/project-04" not in first_page
+    assert 'aria-disabled="true">Précédent</a>' in first_page
+    assert 'href="/?lang=fr&amp;page=2"' in first_page
+
+    second = client.get("/?lang=fr&page=2")
+    second_page = second.get_data(as_text=True)
+    assert "Page 2 sur 2 · 25 analyses" in second_page
+    assert "/projects/project-04" in second_page
+    assert "/projects/project-00" in second_page
+    assert "/projects/project-05" not in second_page
+    assert 'aria-disabled="true">Suivant</a>' in second_page
+
+    filtered = client.get("/?lang=fr&q=project-00&risk=critique&page=2")
+    filtered_page = filtered.get_data(as_text=True)
+    assert "Page 1 sur 1 · 1 analyses" in filtered_page
+    assert "/projects/project-00" in filtered_page
+    assert "risk=critique" in filtered_page
+
+
+def test_dashboard_pagination_handles_invalid_and_out_of_range_pages(tmp_path):
+    for index in range(3):
+        report = sample_report()
+        report["target"] = f"/projects/{index}"
+        save_report(report, tmp_path)
+
+    client = create_app(tmp_path).test_client()
+    invalid = client.get("/?page=not-a-number")
+    assert invalid.status_code == 200
+    assert "Page 1 of 1" in invalid.get_data(as_text=True)
+
+    out_of_range = client.get("/?page=999")
+    page = out_of_range.get_data(as_text=True)
+    assert out_of_range.status_code == 200
+    assert "Page 1 of 1" in page
