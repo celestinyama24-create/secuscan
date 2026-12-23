@@ -1098,16 +1098,46 @@ class _Visitor(ast.NodeVisitor):
         self._check_untrusted_file_path(node, module, method)
 
         # SSRF : une URL issue d'une requête est transmise directement à un client HTTP.
+        url_expression = None
+        is_http_sink = False
         if module in {"requests", "httpx"} and method in {
             "get", "post", "put", "patch", "delete", "head", "options", "request"
         }:
-            url_expression = None
-            if method == "request":
+            is_http_sink = True
+            url_index = 1 if method == "request" else 0
+            url_expression = node.args[url_index] if len(node.args) > url_index else None
+        elif module == "urllib.request" and method == "urlopen":
+            is_http_sink = True
+            url_expression = node.args[0] if node.args else None
+        elif module == "aiohttp" and method in {"request", "get", "post", "put", "patch", "delete", "head", "options"}:
+            is_http_sink = True
+            url_index = 1 if method == "request" else 0
+            url_expression = node.args[url_index] if len(node.args) > url_index else None
+        elif module == "urllib3" and method == "request":
+            is_http_sink = True
+            url_expression = node.args[1] if len(node.args) > 1 else None
+
+        # Couvre les appels chaînés aiohttp.ClientSession().get(...) et
+        # urllib3.PoolManager().request(...), sans supposer le type de tout objet.
+        if (
+            not is_http_sink
+            and isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Call)
+        ):
+            receiver_module, receiver_method = self._call_target(func.value.func)
+            if receiver_module == "aiohttp" and receiver_method == "ClientSession" and method in {
+                "get", "post", "put", "patch", "delete", "head", "options", "request"
+            }:
+                is_http_sink = True
+                url_index = 1 if method == "request" else 0
+                url_expression = node.args[url_index] if len(node.args) > url_index else None
+            elif receiver_module == "urllib3" and receiver_method == "PoolManager" and method == "request":
+                is_http_sink = True
                 url_expression = node.args[1] if len(node.args) > 1 else None
-            else:
-                url_expression = node.args[0] if node.args else None
+
+        if is_http_sink:
             for keyword in node.keywords:
-                if keyword.arg == "url":
+                if keyword.arg in {"url", "uri"}:
                     url_expression = keyword.value
                     break
             if url_expression is not None and self._contains_request_path(url_expression):
