@@ -28,12 +28,17 @@ def finding_key(finding: Any) -> Tuple[str, str, str]:
 
 
 def load_baseline(path: str | Path) -> Set[Tuple[str, str, str]]:
-    """Charge un rapport JSON précédent et retourne l'ensemble de ses constats."""
+    """Load and validate a SecuScan JSON report before using it as a baseline."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+    if (
+        not isinstance(data, dict)
+        or data.get("tool") != "secuscan"
+        or not isinstance(data.get("findings"), list)
+        or any(not isinstance(finding, dict) for finding in data["findings"])
+    ):
         raise ValueError(
             "Le fichier de ligne de base doit être un rapport JSON SecuScan "
-            "contenant une liste « findings »."
+            "valide contenant une liste « findings »."
         )
     return {finding_key(finding) for finding in data["findings"]}
 
