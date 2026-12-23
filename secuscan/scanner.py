@@ -98,6 +98,7 @@ class _Visitor(ast.NodeVisitor):
         self.unsafe_upload_filename_names: set[str] = set()
         # Résumés prudents des sinks atteignables par les paramètres des fonctions locales.
         self.function_taint_summaries: dict[str, list[dict[str, object]]] = {}
+        self.function_return_summaries: dict[str, list[dict[str, object]]] = {}
 
     def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
         """Prépare les imports et les résumés locaux avant l'analyse du module."""
@@ -115,6 +116,7 @@ class _Visitor(ast.NodeVisitor):
         for _ in range(len(functions) + 1):
             for function in functions:
                 self._summarize_function_parameters(function)
+                self._summarize_function_returns(function)
         self.generic_visit(node)
 
     def _summarize_function_parameters(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
@@ -157,6 +159,62 @@ class _Visitor(ast.NodeVisitor):
                 })
         if summaries:
             self.function_taint_summaries[node.name] = summaries
+
+    def _function_return_expressions(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.AST]:
+        """Collecte les retours sans entrer dans les fonctions imbriquées."""
+        expressions: list[ast.AST] = []
+
+        class ReturnCollector(ast.NodeVisitor):
+            def visit_FunctionDef(self, child: ast.FunctionDef) -> None:
+                return
+            def visit_AsyncFunctionDef(self, child: ast.AsyncFunctionDef) -> None:
+                return
+            def visit_Lambda(self, child: ast.Lambda) -> None:
+                return
+            def visit_Return(self, child: ast.Return) -> None:
+                if child.value is not None:
+                    expressions.append(child.value)
+
+        collector = ReturnCollector()
+        for statement in node.body:
+            collector.visit(statement)
+        return expressions
+
+    def _summarize_function_returns(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        """Résume les retours dépendant d'une entrée web ou d'un SQL dynamique."""
+        expressions = self._function_return_expressions(node)
+        if not expressions:
+            self.function_return_summaries.pop(node.name, None)
+            return
+        summaries: list[dict[str, object]] = []
+        arguments = list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs)
+        for index, argument in enumerate(arguments):
+            path_probe = _Visitor(self.filename, ScanResult())
+            path_probe.module_aliases = self.module_aliases.copy()
+            path_probe.imported_names = self.imported_names.copy()
+            path_probe.function_return_summaries = self.function_return_summaries.copy()
+            path_probe.untrusted_path_names.add(argument.arg)
+            sql_probe = _Visitor(self.filename, ScanResult())
+            sql_probe.module_aliases = self.module_aliases.copy()
+            sql_probe.imported_names = self.imported_names.copy()
+            sql_probe.function_return_summaries = self.function_return_summaries.copy()
+            sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
+            path_tainted = any(path_probe._contains_request_path(expr) for expr in expressions)
+            sql_tainted = any(sql_probe._contains_dynamic_sql(expr) for expr in expressions)
+            if path_tainted or sql_tainted:
+                summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted})
+        direct = _Visitor(self.filename, ScanResult())
+        direct.module_aliases = self.module_aliases.copy()
+        direct.imported_names = self.imported_names.copy()
+        direct.function_return_summaries = self.function_return_summaries.copy()
+        direct_path = any(direct._contains_request_path(expr) for expr in expressions)
+        direct_sql = any(direct._contains_dynamic_sql(expr) for expr in expressions)
+        if direct_path or direct_sql:
+            summaries.append({"index": None, "name": None, "path_tainted": direct_path, "sql_tainted": direct_sql})
+        if summaries:
+            self.function_return_summaries[node.name] = summaries
+        else:
+            self.function_return_summaries.pop(node.name, None)
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -255,7 +313,7 @@ class _Visitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
-        kind = _sql_expression_kind(node.value)
+        kind = self._dynamic_sql_kind(node.value)
         is_untrusted_path = self._contains_request_path(node.value)
         is_tainted_pathlib_path = is_untrusted_path and self._is_pathlib_constructor(node.value)
         is_upload_file = self._contains_uploaded_file(node.value)
@@ -305,7 +363,7 @@ class _Visitor(ast.NodeVisitor):
         if node.value is not None:
             if isinstance(node.target, ast.Name):
                 name = node.target.id
-                kind = _sql_expression_kind(node.value)
+                kind = self._dynamic_sql_kind(node.value)
                 if kind:
                     self.dynamic_sql_names[name] = kind
                 else:
@@ -498,20 +556,62 @@ class _Visitor(ast.NodeVisitor):
             and self.module_aliases.get(node.func.value.id, node.func.value.id) == "pathlib"
         )
 
-    def _contains_request_path(self, node: ast.AST) -> bool:
-        """Repère une donnée de requête directe ou propagée par une variable."""
+    def _contains_request_path(self, node: ast.AST, _seen: set[str] | None = None) -> bool:
+        """Repère une donnée de requête directe, propagée ou retournée par un helper local."""
         request_fields = {"args", "form", "values", "GET", "POST", "FILES", "json", "body", "data", "headers", "COOKIES"}
+        seen = set() if _seen is None else _seen
         for item in ast.walk(node):
             if isinstance(item, ast.Name) and item.id in self.untrusted_path_names:
                 return True
-            if (
-                isinstance(item, ast.Attribute)
-                and item.attr in request_fields
-                and isinstance(item.value, ast.Name)
-                and item.value.id == "request"
-            ):
+            if isinstance(item, ast.Attribute) and item.attr in request_fields and isinstance(item.value, ast.Name) and item.value.id == "request":
                 return True
+            if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
+                target = item.func.id
+                if target in seen:
+                    continue
+                for summary in self.function_return_summaries.get(target, []):
+                    if not summary["path_tainted"]:
+                        continue
+                    index = summary["index"]
+                    if index is None:
+                        return True
+                    argument = item.args[index] if index < len(item.args) else None
+                    if argument is None:
+                        argument = next((kw.value for kw in item.keywords if kw.arg == summary["name"]), None)
+                    if argument is not None and self._contains_request_path(argument, seen | {target}):
+                        return True
         return False
+
+    def _contains_dynamic_sql(self, node: ast.AST, _seen: set[str] | None = None) -> bool:
+        """Repère du SQL dynamique, y compris les valeurs retournées par un helper."""
+        if _sql_expression_kind(node) is not None:
+            return True
+        seen = set() if _seen is None else _seen
+        for item in ast.walk(node):
+            if isinstance(item, ast.Name) and item.id in self.dynamic_sql_names:
+                return True
+            if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
+                target = item.func.id
+                if target in seen:
+                    continue
+                for summary in self.function_return_summaries.get(target, []):
+                    if not summary["sql_tainted"]:
+                        continue
+                    index = summary["index"]
+                    if index is None:
+                        return True
+                    argument = item.args[index] if index < len(item.args) else None
+                    if argument is None:
+                        argument = next((kw.value for kw in item.keywords if kw.arg == summary["name"]), None)
+                    if argument is not None and self._contains_dynamic_sql(argument, seen | {target}):
+                        return True
+        return False
+
+    def _dynamic_sql_kind(self, node: ast.AST) -> Optional[str]:
+        kind = _sql_expression_kind(node)
+        if kind:
+            return kind
+        return "concaténation/formatage" if self._contains_dynamic_sql(node) else None
 
     def _check_untrusted_file_path(self, node: ast.Call, module: str | None, method: str | None) -> None:
         # Les opérations de fichier ci-dessous consomment un chemin ; les répertoires
@@ -650,10 +750,7 @@ class _Visitor(ast.NodeVisitor):
                 if self._contains_request_path(argument):
                     for finding in summary["path_findings"]:
                         self._flag(node, finding.rule, finding.severity, finding.message, finding.fix)
-                is_dynamic_sql = (
-                    (isinstance(argument, ast.Name) and argument.id in self.dynamic_sql_names)
-                    or _sql_expression_kind(argument) is not None
-                )
+                is_dynamic_sql = self._contains_dynamic_sql(argument)
                 if is_dynamic_sql:
                     for finding in summary["sql_findings"]:
                         self._flag(node, finding.rule, finding.severity, finding.message, finding.fix)
@@ -752,9 +849,7 @@ class _Visitor(ast.NodeVisitor):
 
         if method in SQL_SINKS and node.args:
             arg = node.args[0]
-            kind = _sql_expression_kind(arg)
-            if isinstance(arg, ast.Name):
-                kind = self.dynamic_sql_names.get(arg.id)
+            kind = self._dynamic_sql_kind(arg)
             if kind == "f-string":
                 self._flag(
                     node, "SQLI-001", SEV_CRITICAL,
