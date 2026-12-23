@@ -105,6 +105,7 @@ class _Visitor(ast.NodeVisitor):
         # Résumés par classe et état par instance (les alias partagent une identité canonique).
         self.class_methods: dict[str, dict[str, ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         self.class_bases: dict[str, list[str]] = {}
+        self.class_aliases: dict[str, str] = {}
         self._active_class: str | None = None
         self.class_direct_path_attrs: dict[str, set[str]] = {}
         self.class_path_attr_params: dict[str, dict[str, set[int]]] = {}
@@ -391,6 +392,12 @@ class _Visitor(ast.NodeVisitor):
         is_unsafe_upload_filename = self._contains_unsafe_upload_filename(node.value)
         for target in node.targets:
             if isinstance(target, ast.Name):
+                if isinstance(node.value, ast.Name) and (
+                    node.value.id in self.class_methods or node.value.id in self.class_aliases
+                ):
+                    self.class_aliases[target.id] = self.class_aliases.get(node.value.id, node.value.id)
+                else:
+                    self.class_aliases.pop(target.id, None)
                 if isinstance(node.value, ast.Name) and node.value.id in self.instance_classes:
                     canonical = self._canonical_instance(node.value.id)
                     self.instance_aliases[target.id] = canonical
@@ -650,7 +657,12 @@ class _Visitor(ast.NodeVisitor):
         methods = [statement for statement in node.body if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))]
         own_methods = {method.name: method for method in methods}
         self.class_methods[node.name] = own_methods
-        self.class_bases[node.name] = [base.id for base in node.bases if isinstance(base, ast.Name) and base.id in self.class_methods]
+        self.class_bases[node.name] = [
+            self.class_aliases.get(base.id, base.id)
+            for base in node.bases
+            if isinstance(base, ast.Name)
+            and self.class_aliases.get(base.id, base.id) in self.class_methods
+        ]
         parent_class = self.class_bases[node.name][0] if self.class_bases[node.name] else None
         direct_path: set[str] = set()
         path_params: dict[str, set[int]] = {}
