@@ -18,7 +18,7 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 | `UPLOAD-002` | Moyenne | Utilisation du type MIME déclaré par le client dans une décision de validation (à confirmer par une vérification indépendante du contenu) |
 | `UPLOAD-003` | Info | Absence de limite Flask `MAX_CONTENT_LENGTH` repérée dans le code analysé malgré un téléversement |
 | `TLS-001` | Haute | Vérification TLS désactivée (`verify=False`) |
-| `CFG-001` | Haute | `debug=True` en production |
+| `CFG-001` | Moyenne | Paramètre `DEBUG=True` ou mode debug explicitement activé (à confirmer selon la configuration de production) |
 | `EVAL-001/002` | Haute | `eval()` / `exec()` |
 | `DEP-001` | Haute | Dépendance Python avec vulnérabilité connue (via pip-audit) |
 
