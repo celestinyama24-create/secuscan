@@ -579,6 +579,8 @@ class _Visitor(ast.NodeVisitor):
         initializer = next((method for method in methods if method.name == "__init__"), None)
         if initializer is not None:
             arguments = list(initializer.args.posonlyargs) + list(initializer.args.args) + list(initializer.args.kwonlyargs)
+            if arguments and arguments[0].arg in {"self", "cls"}:
+                arguments = arguments[1:]
             direct_probe = _Visitor(self.filename, ScanResult())
             direct_probe.module_aliases = self.module_aliases.copy()
             direct_probe.imported_names = self.imported_names.copy()
@@ -718,7 +720,7 @@ class _Visitor(ast.NodeVisitor):
                     params = list(self.class_methods[class_name]["__init__"].args.posonlyargs) + list(self.class_methods[class_name]["__init__"].args.args) + list(self.class_methods[class_name]["__init__"].args.kwonlyargs)
                     if index < len(params):
                         argument = next((kw.value for kw in call.keywords if kw.arg == params[index].arg), None)
-                if argument is not None and (self._contains_dynamic_sql(argument) or _sql_expression_kind(argument)):
+                if argument is not None and (self._contains_dynamic_sql(argument) or self._contains_request_path(argument) or _sql_expression_kind(argument)):
                     sql_attrs[attr] = kind
         return path_attrs, sql_attrs
 
