@@ -66,6 +66,8 @@ DASHBOARD_TEMPLATE = """
       <span class="muted">{{ labels['web.language'] }}:</span>
       <a href="{{ language_urls['en'] }}" lang="en" aria-current="{{ 'true' if language == 'en' else 'false' }}">EN</a>
       <a href="{{ language_urls['fr'] }}" lang="fr" aria-current="{{ 'true' if language == 'fr' else 'false' }}">FR</a>
+      <a href="{{ language_urls['es'] }}" lang="es" aria-current="{{ 'true' if language == 'es' else 'false' }}">ES</a>
+      <a href="{{ language_urls['de'] }}" lang="de" aria-current="{{ 'true' if language == 'de' else 'false' }}">DE</a>
     </nav>
   </header>
   {% if report %}
@@ -158,7 +160,7 @@ def _dashboard_context(language: str, endpoint: str, scan_id: Optional[str] = No
     risk_labels["medium"] = risk_labels["moyenne"]
     risk_labels["low"] = risk_labels["faible"]
     urls = {}
-    for locale in ("en", "fr"):
+    for locale in ("en", "fr", "es", "de"):
         values = {"lang": locale}
         if scan_id is not None:
             values["scan_id"] = scan_id
