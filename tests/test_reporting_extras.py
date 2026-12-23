@@ -119,3 +119,27 @@ def test_cli_baseline_sarif_and_engagement(tmp_path: Path, capsys):
     # Le SARIF exporté avec la ligne de base ne contient que les nouveaux constats.
     sarif = json.loads(sarif_file.read_text(encoding="utf-8"))
     assert sarif["runs"][0]["results"] == []
+
+
+def test_baseline_rejects_non_secuscan_report(tmp_path: Path):
+    from secuscan.baseline import load_baseline
+    baseline_file = tmp_path / "foreign.json"
+    baseline_file.write_text(
+        json.dumps({"tool": "other-tool", "findings": []}),
+        encoding="utf-8",
+    )
+    import pytest
+    with pytest.raises(ValueError, match="rapport JSON SecuScan"):
+        load_baseline(baseline_file)
+
+
+def test_baseline_rejects_malformed_findings_entries(tmp_path: Path):
+    from secuscan.baseline import load_baseline
+    baseline_file = tmp_path / "malformed.json"
+    baseline_file.write_text(
+        json.dumps({"tool": "secuscan", "findings": ["not-an-object"]}),
+        encoding="utf-8",
+    )
+    import pytest
+    with pytest.raises(ValueError, match="rapport JSON SecuScan"):
+        load_baseline(baseline_file)
