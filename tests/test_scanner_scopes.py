@@ -138,11 +138,11 @@ def test_static_paths_in_both_if_branches_are_not_flagged(tmp_path):
 
 def test_dynamic_sql_taint_survives_different_dynamic_branches(tmp_path):
     source = (
-        "def search(flag, name):\\n"
-        '    if flag:\\n'
-        '        query = f"SELECT * FROM users WHERE name = {name}"\\n'
-        "    else:\\n"
-        '        query = "SELECT * FROM users WHERE name = {}".format(name)\\n'
-        "    cursor.execute(query)\\n"
+        "def search(flag, name):\n"
+        '    if flag:\n'
+        '        query = f"SELECT * FROM users WHERE name = {name}"\n'
+        "    else:\n"
+        '        query = "SELECT * FROM users WHERE name = {}".format(name)\n'
+        "    cursor.execute(query)\n"
     )
     assert {"SQLI-001", "SQLI-002"} & _rules(tmp_path, source)
