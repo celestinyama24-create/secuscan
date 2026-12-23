@@ -157,7 +157,7 @@ Ouvrez ensuite **http://127.0.0.1:5000** dans votre navigateur. Pour choisir un 
 secuscan --web --port 5050
 ```
 
-Le tableau de bord affiche les 20 dernières analyses de l'historique local, leur niveau de risque, le nombre de constats et le détail des vulnérabilités. Il est volontairement en lecture seule et écoute uniquement sur `127.0.0.1` : il n'expose pas le tableau de bord au réseau local ou à Internet. Il ne lance pas d'analyse depuis le navigateur.
+Le tableau de bord affiche les 20 dernières analyses de l'historique local, leur niveau de risque, le nombre de constats et le détail des vulnérabilités. Dans l'historique, utilisez la recherche pour retrouver une cible par son chemin et le filtre de risque pour isoler les analyses critiques, élevées, moyennes, faibles ou informatives ; les deux filtres peuvent être combinés et réinitialisés. Les commandes de filtrage sont disponibles en anglais, français, espagnol et allemand. Il est volontairement en lecture seule et écoute uniquement sur `127.0.0.1` : il n'expose pas le tableau de bord au réseau local ou à Internet. Il ne lance pas d'analyse depuis le navigateur.
 
 ## Historique des analyses
 
