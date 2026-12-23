@@ -1017,3 +1017,46 @@ def test_safe_annotated_http_client_url_is_not_flagged(tmp_path):
         "session.get('https://api.example.com/status')\n",
     )
     assert "SSRF-001" not in findings
+
+
+def test_detects_ssrf_through_http_client_stored_on_self(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class ApiClient:\n"
+        "    def __init__(self):\n"
+        "        self.session = requests.Session()\n"
+        "    def fetch(self):\n"
+        "        self.session.get(request.args.get('url'))\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_detects_ssrf_through_annotated_http_client_attribute(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import httpx\n"
+        "class ApiClient:\n"
+        "    def __init__(self):\n"
+        "        self.client: httpx.Client = httpx.Client()\n"
+        "    def fetch(self):\n"
+        "        self.client.request('GET', request.args.get('url'))\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_safe_reassignment_clears_http_client_attribute_tracking(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class ApiClient:\n"
+        "    def __init__(self):\n"
+        "        self.session = requests.Session()\n"
+        "        self.session = 'not a client'\n"
+        "    def fetch(self):\n"
+        "        self.session.get(request.args.get('url'))\n",
+    )
+    assert "SSRF-001" not in findings

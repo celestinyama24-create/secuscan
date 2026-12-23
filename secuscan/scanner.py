@@ -116,6 +116,7 @@ class _Visitor(ast.NodeVisitor):
         self.instance_sql_attrs: dict[str, dict[str, str]] = {}
         # Clients HTTP conservés dans des variables locales (Session/Client/PoolManager).
         self.http_client_types: dict[str, str] = {}
+        self.http_client_attrs: dict[str, str] = {}
 
     def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
         """Prépare les imports et les résumés locaux avant l'analyse du module."""
@@ -456,6 +457,14 @@ class _Visitor(ast.NodeVisitor):
                     self.dynamic_sql_self_attrs[target.attr] = kind
                 else:
                     self.dynamic_sql_self_attrs.pop(target.attr, None)
+                client_type = self._http_client_type(node.value)
+                if not client_type and isinstance(node.value, ast.Attribute):
+                    client_type = self.http_client_attrs.get(ast.unparse(node.value))
+                attribute_key = ast.unparse(target)
+                if client_type:
+                    self.http_client_attrs[attribute_key] = client_type
+                else:
+                    self.http_client_attrs.pop(attribute_key, None)
             elif (
                 isinstance(target, ast.Attribute)
                 and isinstance(target.value, ast.Name)
@@ -536,6 +545,14 @@ class _Visitor(ast.NodeVisitor):
                     self.dynamic_sql_self_attrs[node.target.attr] = kind
                 else:
                     self.dynamic_sql_self_attrs.pop(node.target.attr, None)
+                client_type = self._http_client_type(node.value)
+                if not client_type and isinstance(node.value, ast.Attribute):
+                    client_type = self.http_client_attrs.get(ast.unparse(node.value))
+                attribute_key = ast.unparse(node.target)
+                if client_type:
+                    self.http_client_attrs[attribute_key] = client_type
+                else:
+                    self.http_client_attrs.pop(attribute_key, None)
             self._check_secret_assignment(node.target, node.value, node)
             self._check_debug_assignment(node.target, node.value, node)
         self.generic_visit(node)
@@ -549,7 +566,7 @@ class _Visitor(ast.NodeVisitor):
             "uploaded_files_collection_names", "unsafe_upload_filename_names",
             "untrusted_self_attrs", "dynamic_sql_self_attrs",
             "instance_classes", "instance_aliases", "instance_path_attrs", "instance_sql_attrs",
-            "http_client_types",
+            "http_client_types", "http_client_attrs",
         )
         return {
             name: getattr(self, name).copy()
@@ -721,6 +738,36 @@ class _Visitor(ast.NodeVisitor):
         for statement in node.body:
             if statement not in methods:
                 self.visit(statement)
+        # Résout les clients HTTP construits dans __init__ pour analyser les
+        # appels effectués depuis les méthodes de la même classe.
+        if initializer is not None:
+            for statement in initializer.body:
+                for candidate in ast.walk(statement):
+                    if isinstance(candidate, ast.Assign):
+                        targets = candidate.targets
+                        value = candidate.value
+                    elif isinstance(candidate, ast.AnnAssign):
+                        targets = [candidate.target]
+                        value = candidate.value
+                    else:
+                        continue
+                    if value is None:
+                        continue
+                    for target in targets:
+                        if not (
+                            isinstance(target, ast.Attribute)
+                            and isinstance(target.value, ast.Name)
+                            and target.value.id in {"self", "cls"}
+                        ):
+                            continue
+                        client_type = self._http_client_type(value)
+                        if not client_type and isinstance(value, ast.Attribute):
+                            client_type = self.http_client_attrs.get(ast.unparse(value))
+                        attribute_key = ast.unparse(target)
+                        if client_type:
+                            self.http_client_attrs[attribute_key] = client_type
+                        else:
+                            self.http_client_attrs.pop(attribute_key, None)
         # Les méthodes sont visitées sans contamination globale : leur analyse
         # contextuelle sera déclenchée à l'appel d'une instance précise.
         for method_node in methods:
@@ -1155,10 +1202,16 @@ class _Visitor(ast.NodeVisitor):
         if (
             not is_http_sink
             and isinstance(func, ast.Attribute)
-            and isinstance(func.value, ast.Name)
-            and func.value.id in self.http_client_types
+            and (
+                (isinstance(func.value, ast.Name) and func.value.id in self.http_client_types)
+                or (isinstance(func.value, ast.Attribute) and ast.unparse(func.value) in self.http_client_attrs)
+            )
         ):
-            client_type = self.http_client_types[func.value.id]
+            client_type = (
+                self.http_client_types[func.value.id]
+                if isinstance(func.value, ast.Name)
+                else self.http_client_attrs[ast.unparse(func.value)]
+            )
             supported_methods = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
             if method in supported_methods and client_type != "urllib3.PoolManager" or (
                 method == "request" and client_type == "urllib3.PoolManager"
