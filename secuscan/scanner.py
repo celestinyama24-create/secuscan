@@ -163,7 +163,7 @@ class _Visitor(ast.NodeVisitor):
                     self.untrusted_path_names.discard(target.id)
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     self.static_template_names.add(target.id)
-                    if re.search(r"\\|\\s*safe\\b", node.value.value):
+                    if re.search(r"\|\s*safe\b", node.value.value):
                         self.unsafe_template_names.add(target.id)
                     else:
                         self.unsafe_template_names.discard(target.id)
