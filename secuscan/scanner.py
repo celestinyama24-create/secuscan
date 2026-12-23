@@ -606,12 +606,12 @@ def scan_config_file(path: Path, result: ScanResult) -> None:
         )
 
 
-def _flask_upload_size_limit_status(path: Path) -> tuple[bool, int | None]:
+def _flask_upload_size_limit_status(path: Path) -> tuple[bool, bool, int | None]:
     """Retourne si le fichier contient un upload Flask et une limite applicative."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"), filename=str(path))
     except (SyntaxError, UnicodeError, OSError):
-        return False, None
+        return False, False, None
 
     has_upload = any(
         isinstance(node, ast.Attribute)
@@ -620,9 +620,6 @@ def _flask_upload_size_limit_status(path: Path) -> tuple[bool, int | None]:
         and node.value.id == "request"
         for node in ast.walk(tree)
     )
-    if not has_upload:
-        return False, None
-
     def is_disabled(value: ast.AST | None) -> bool:
         return isinstance(value, ast.Constant) and (
             value.value is None
@@ -676,7 +673,7 @@ def _flask_upload_size_limit_status(path: Path) -> tuple[bool, int | None]:
         and node.value.id == "request"
     ]
     first_line = min((getattr(node, "lineno", 1) for node in upload_nodes), default=1)
-    return limit_declared, first_line
+    return has_upload, limit_declared, first_line if has_upload else None
 
 
 def scan_directory(root: Path) -> ScanResult:
@@ -710,8 +707,8 @@ def scan_directory(root: Path) -> ScanResult:
     upload_location = None
     has_size_limit = False
     for python_path in python_paths:
-        limit_declared, upload_line = _flask_upload_size_limit_status(python_path)
-        if upload_line is not None and upload_location is None:
+        has_upload, limit_declared, upload_line = _flask_upload_size_limit_status(python_path)
+        if has_upload and upload_line is not None and upload_location is None:
             upload_location = (python_path, upload_line)
         if limit_declared:
             has_size_limit = True
