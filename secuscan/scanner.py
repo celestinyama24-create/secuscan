@@ -79,6 +79,7 @@ class _Visitor(ast.NodeVisitor):
         self.unsafe_template_names: set[str] = set()
         # Variables dont la valeur dépend d'une entrée de requête.
         self.untrusted_path_names: set[str] = set()
+        self.pathlib_path_names: set[str] = set()
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -151,6 +152,7 @@ class _Visitor(ast.NodeVisitor):
     def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
         kind = _sql_expression_kind(node.value)
         is_untrusted_path = self._contains_request_path(node.value)
+        is_tainted_pathlib_path = is_untrusted_path and self._is_pathlib_constructor(node.value)
         for target in node.targets:
             if isinstance(target, ast.Name):
                 if kind:
@@ -161,6 +163,10 @@ class _Visitor(ast.NodeVisitor):
                     self.untrusted_path_names.add(target.id)
                 else:
                     self.untrusted_path_names.discard(target.id)
+                if is_tainted_pathlib_path:
+                    self.pathlib_path_names.add(target.id)
+                else:
+                    self.pathlib_path_names.discard(target.id)
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     self.static_template_names.add(target.id)
                     if re.search(r"\|\s*safe\b", node.value.value):
@@ -190,6 +196,18 @@ class _Visitor(ast.NodeVisitor):
                 self.untrusted_path_names.add(node.target.id)
         self.generic_visit(node)
 
+    def _is_pathlib_constructor(self, node: ast.AST) -> bool:
+        if not isinstance(node, ast.Call):
+            return False
+        if isinstance(node.func, ast.Name):
+            return self.imported_names.get(node.func.id) == "pathlib.Path"
+        return (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "Path"
+            and isinstance(node.func.value, ast.Name)
+            and self.module_aliases.get(node.func.value.id, node.func.value.id) == "pathlib"
+        )
+
     def _contains_request_path(self, node: ast.AST) -> bool:
         """Repère une donnée de requête directe ou propagée par une variable."""
         request_fields = {"args", "form", "values", "GET", "POST", "FILES"}
@@ -217,7 +235,9 @@ class _Visitor(ast.NodeVisitor):
             "open", "read_text", "read_bytes", "write_text", "write_bytes"
         }:
             receiver = node.func.value
-            if isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name):
+            if isinstance(receiver, ast.Name):
+                is_pathlib_method = receiver.id in self.pathlib_path_names
+            elif isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name):
                 imported = self.imported_names.get(receiver.func.id)
                 is_pathlib_method = imported == "pathlib.Path"
             elif (
