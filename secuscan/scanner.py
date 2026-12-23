@@ -619,7 +619,7 @@ class _Visitor(ast.NodeVisitor):
                 and func.value.attr == "config"
             )
             if (
-                kw.arg == "debug"
+                kw.arg in {"debug", "DEBUG"}
                 and isinstance(kw.value, ast.Constant)
                 and kw.value.value is True
                 and (method == "run" or is_config_update)
