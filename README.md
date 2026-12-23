@@ -15,7 +15,7 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
 | `UPLOAD-001` | Haute | Enregistrement d'un téléversement avec un nom fourni par l'utilisateur sans assainissement détecté |
-| `UPLOAD-002` | Haute | Décision de validation fondée sur le type MIME déclaré par le client |
+| `UPLOAD-002` | Moyenne | Utilisation du type MIME déclaré par le client dans une décision de validation (à confirmer par une vérification indépendante du contenu) |
 | `UPLOAD-003` | Info | Absence de limite Flask `MAX_CONTENT_LENGTH` repérée dans le code analysé malgré un téléversement |
 | `TLS-001` | Haute | Vérification TLS désactivée (`verify=False`) |
 | `CFG-001` | Haute | `debug=True` en production |
