@@ -111,7 +111,7 @@ def test_cli_displays_a_saved_report(tmp_path, capsys):
     source.write_text('print("hello")\n', encoding="utf-8")
     history_dir = tmp_path / "history"
 
-    main([str(source), "--history-dir", str(history_dir)])
+    main([str(source), "--history-dir", str(history_dir), "--language", "fr"])
     saved_message = capsys.readouterr().err
     scan_id = saved_message.split("ID : ", 1)[1].split(")", 1)[0]
 
