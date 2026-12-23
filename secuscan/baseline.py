@@ -23,7 +23,7 @@ def finding_key(finding: Any) -> Tuple[str, str, str]:
     return (
         str(get_value("rule", "")),
         str(get_value("file", "")),
-        str(get_value("message", "")),
+        str(get_value("message_source", get_value("message", ""))),
     )
 
 
