@@ -106,9 +106,15 @@ class _Visitor(ast.NodeVisitor):
         for statement in node.body:
             if isinstance(statement, (ast.Import, ast.ImportFrom)):
                 self.visit(statement)
-        for statement in node.body:
-            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                self._summarize_function_parameters(statement)
+        functions = [
+            statement for statement in node.body
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+        ]
+        # Résout progressivement les chaînes de fonctions locales, même lorsque
+        # l'appelant est déclaré avant la fonction qu'il délègue.
+        for _ in range(len(functions) + 1):
+            for function in functions:
+                self._summarize_function_parameters(function)
         self.generic_visit(node)
 
     def _summarize_function_parameters(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
@@ -122,6 +128,7 @@ class _Visitor(ast.NodeVisitor):
             path_probe = _Visitor(self.filename, ScanResult())
             path_probe.module_aliases = self.module_aliases.copy()
             path_probe.imported_names = self.imported_names.copy()
+            path_probe.function_taint_summaries = self.function_taint_summaries.copy()
             path_probe.untrusted_path_names.add(argument.arg)
             for statement in node.body:
                 path_probe.visit(statement)
@@ -133,6 +140,7 @@ class _Visitor(ast.NodeVisitor):
             sql_probe = _Visitor(self.filename, ScanResult())
             sql_probe.module_aliases = self.module_aliases.copy()
             sql_probe.imported_names = self.imported_names.copy()
+            sql_probe.function_taint_summaries = self.function_taint_summaries.copy()
             sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
             for statement in node.body:
                 sql_probe.visit(statement)
