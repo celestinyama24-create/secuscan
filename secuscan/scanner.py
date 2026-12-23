@@ -772,6 +772,27 @@ class _Visitor(ast.NodeVisitor):
                             self.http_client_attrs[attribute_key] = client_type
                         else:
                             self.http_client_attrs.pop(attribute_key, None)
+        # Les clients HTTP déclarés au niveau de la classe sont accessibles
+        # depuis les méthodes via self.<attribut> ou cls.<attribut>.
+        for class_statement in node.body:
+            if isinstance(class_statement, ast.Assign):
+                targets = class_statement.targets
+                value = class_statement.value
+            elif isinstance(class_statement, ast.AnnAssign):
+                targets = [class_statement.target]
+                value = class_statement.value
+            else:
+                continue
+            if value is None:
+                continue
+            client_type = self._http_client_type(value)
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    attribute_key = f"self.{target.id}"
+                    if client_type:
+                        self.http_client_attrs[attribute_key] = client_type
+                    else:
+                        self.http_client_attrs.pop(attribute_key, None)
         # Les méthodes sont visitées sans contamination globale : leur analyse
         # contextuelle sera déclenchée à l'appel d'une instance précise.
         for method_node in methods:
