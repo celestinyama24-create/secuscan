@@ -229,7 +229,7 @@ class _Visitor(ast.NodeVisitor):
                     self.unsafe_upload_filename_names.discard(name)
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     self.static_template_names.add(name)
-                    if re.search(r"\\|\\s*safe\\b", node.value.value):
+                    if re.search(r"\|\s*safe\b", node.value.value):
                         self.unsafe_template_names.add(name)
                     else:
                         self.unsafe_template_names.discard(name)
