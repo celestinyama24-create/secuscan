@@ -157,6 +157,8 @@ DASHBOARD_TEMPLATE = """
           </tbody>
         </table>
       </div>
+    {% elif scans %}
+      <section class="panel empty"><h2>{{ labels['web.no_filter_results'] }}</h2></section>
     {% else %}
       <section class="panel empty">
         <h2>{{ labels['web.no_scans'] }}</h2>
