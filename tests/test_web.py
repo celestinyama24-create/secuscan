@@ -213,3 +213,17 @@ def test_dashboard_pagination_handles_invalid_and_out_of_range_pages(tmp_path):
     page = out_of_range.get_data(as_text=True)
     assert out_of_range.status_code == 200
     assert "Page 1 of 1" in page
+
+def test_dashboard_returns_404_for_malformed_history_report(tmp_path):
+    import json
+
+    (tmp_path / "malformed.json").write_text(
+        json.dumps({
+            "tool": "secuscan",
+            "summary": [],
+            "findings": [],
+        }),
+        encoding="utf-8",
+    )
+    response = create_app(tmp_path).test_client().get("/scan/malformed")
+    assert response.status_code == 404
