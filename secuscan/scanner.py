@@ -131,6 +131,7 @@ class _Visitor(ast.NodeVisitor):
             path_probe.module_aliases = self.module_aliases.copy()
             path_probe.imported_names = self.imported_names.copy()
             path_probe.function_taint_summaries = self.function_taint_summaries.copy()
+            path_probe.function_return_summaries = self.function_return_summaries.copy()
             path_probe.untrusted_path_names.add(argument.arg)
             for statement in node.body:
                 path_probe.visit(statement)
@@ -143,6 +144,7 @@ class _Visitor(ast.NodeVisitor):
             sql_probe.module_aliases = self.module_aliases.copy()
             sql_probe.imported_names = self.imported_names.copy()
             sql_probe.function_taint_summaries = self.function_taint_summaries.copy()
+            sql_probe.function_return_summaries = self.function_return_summaries.copy()
             sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
             for statement in node.body:
                 sql_probe.visit(statement)
@@ -201,7 +203,16 @@ class _Visitor(ast.NodeVisitor):
             sql_probe.dynamic_sql_names[argument.arg] = "concaténation/formatage"
             path_tainted = any(path_probe._contains_request_path(expr) for expr in expressions)
             sql_tainted = any(sql_probe._contains_dynamic_sql(expr) for expr in expressions)
-            sql_constructed = any(_sql_expression_kind(expr) is not None for expr in expressions)
+            sql_constructed = any(
+                _sql_expression_kind(expr) is not None
+                or any(
+                    isinstance(item, ast.Call)
+                    and isinstance(item.func, ast.Name)
+                    and any(summary.get("sql_constructed") for summary in self.function_return_summaries.get(item.func.id, []))
+                    for item in ast.walk(expr)
+                )
+                for expr in expressions
+            )
             if path_tainted or sql_tainted:
                 summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted, "sql_constructed": sql_constructed})
         direct = _Visitor(self.filename, ScanResult())
