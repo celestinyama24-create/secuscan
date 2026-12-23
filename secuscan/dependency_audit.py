@@ -47,9 +47,10 @@ def find_locked_project_dirs(root: Path) -> List[Path]:
         return []
 
     projects = set()
-    for lockfile in search_root.rglob("pylock.*.toml"):
-        if not _inside_excluded_directory(lockfile):
-            projects.add(lockfile.parent)
+    for pattern in ("pylock.toml", "pylock.*.toml"):
+        for lockfile in search_root.rglob(pattern):
+            if not _inside_excluded_directory(lockfile):
+                projects.add(lockfile.parent)
     return sorted(projects)
 
 
