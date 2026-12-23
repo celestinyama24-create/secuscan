@@ -91,6 +91,16 @@ def test_scans_single_html_file(tmp_path):
     assert any(item.rule == "XSS-010" for item in result.findings)
 
 
+def test_detects_dynamic_sql_in_django_queryset_raw(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def search(name):\n"
+        "    query = \"SELECT * FROM users WHERE name = '\" + name + \"'\"\n"
+        "    return User.objects.raw(query)\n",
+    )
+    assert "SQLI-002" in findings
+
+
 def test_does_not_flag_parameterized_sql(tmp_path):
     findings = _scan(
         tmp_path,
