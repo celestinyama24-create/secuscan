@@ -429,6 +429,16 @@ def test_flags_upload_validation_based_on_client_content_type(tmp_path):
     )
     assert "UPLOAD-002" in findings
 
+def test_client_mime_finding_is_medium_severity(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "uploaded = request.files['document']\n"
+        "if uploaded.content_type == 'image/png':\n"
+        "    uploaded.save('/srv/uploads/document')\n",
+    )
+    assert findings["UPLOAD-002"].severity == "moyenne"
+
 
 def test_flags_upload_validation_based_on_client_mimetype(tmp_path):
     findings = _scan(
