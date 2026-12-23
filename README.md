@@ -64,6 +64,17 @@ secuscan ./mon-projet --language fr
 L'option courte `--lang` est également disponible. La variable d'environnement `SECU_SCAN_LANG` permet de définir la langue par défaut pour la session. Les codes de langue régionaux comme `fr_FR` et `fr-CA` sont normalisés.
 
 Les identifiants de règles (par exemple `SQLI-001`) et les valeurs de gravité du JSON restent stables pour préserver l'intégration avec les outils existants. Les descriptions et correctifs destinés aux personnes, ainsi que les libellés des rapports PDF, suivent la langue choisie. Les descriptions d'avis provenant de bases externes de vulnérabilités peuvent rester dans leur langue d'origine.
+### Historique des analyses en anglais ou en français
+
+Les commandes d'historique respectent aussi `--language` / `--lang` :
+
+```bash
+secuscan --history --language en
+secuscan --history --language fr
+```
+
+Les messages de sauvegarde et les erreurs de consultation de l'historique suivent la même langue.
+
 ## Utilisation
 
 ```bash
