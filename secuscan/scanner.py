@@ -1294,7 +1294,15 @@ class _Visitor(ast.NodeVisitor):
             and isinstance(func.value, ast.Call)
         ):
             receiver_module, receiver_method = self._call_target(func.value.func)
-            if receiver_module == "aiohttp" and receiver_method == "ClientSession" and method in {
+            if (
+                receiver_module in {"requests", "httpx"}
+                and receiver_method in {"Session", "Client", "AsyncClient"}
+                and method in {"get", "post", "put", "patch", "delete", "head", "options", "request"}
+            ):
+                is_http_sink = True
+                url_index = 1 if method == "request" else 0
+                url_expression = node.args[url_index] if len(node.args) > url_index else None
+            elif receiver_module == "aiohttp" and receiver_method == "ClientSession" and method in {
                 "get", "post", "put", "patch", "delete", "head", "options", "request"
             }:
                 is_http_sink = True
