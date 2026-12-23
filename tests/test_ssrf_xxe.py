@@ -1,0 +1,85 @@
+from pathlib import Path
+
+from secuscan.scanner import scan_directory
+
+
+def _rules(tmp_path: Path, source: str) -> set[str]:
+    (tmp_path / "app.py").write_text(source, encoding="utf-8")
+    result = scan_directory(tmp_path)
+    return {finding.rule for finding in result.findings}
+
+
+def test_detects_ssrf_from_flask_request_parameter(tmp_path):
+    source = (
+        "from flask import request\n"
+        "import requests\n"
+        "def fetch():\n"
+        "    requests.get(request.args.get('url'))\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_detects_ssrf_through_intermediate_url_variable(tmp_path):
+    source = (
+        "from django.http import HttpRequest\n"
+        "import requests\n"
+        "def fetch(request):\n"
+        "    target = request.POST.get('target')\n"
+        "    requests.request('GET', target)\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_detects_ssrf_url_keyword_argument(tmp_path):
+    source = (
+        "from flask import request\n"
+        "import httpx\n"
+        "httpx.get(url=request.json.get('url'))\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_does_not_flag_constant_http_url(tmp_path):
+    source = "import requests\nrequests.get('https://api.example.com/status')\n"
+    assert "SSRF-001" not in _rules(tmp_path, source)
+
+
+def test_does_not_flag_unrelated_get_method(tmp_path):
+    source = "response.get('url')\n"
+    assert "SSRF-001" not in _rules(tmp_path, source)
+
+
+def test_detects_sax_external_general_entities(tmp_path):
+    source = (
+        "from xml.sax.handler import feature_external_ges\n"
+        "parser.setFeature(feature_external_ges, True)\n"
+    )
+    assert "XXE-001" in _rules(tmp_path, source)
+
+
+def test_detects_sax_external_parameter_entities_alias(tmp_path):
+    source = (
+        "from xml.sax.handler import feature_external_pes as external_parameter_entities\n"
+        "parser.setFeature(external_parameter_entities, True)\n"
+    )
+    assert "XXE-001" in _rules(tmp_path, source)
+
+
+def test_detects_sax_external_entities_feature_url(tmp_path):
+    source = (
+        "parser.setFeature('http://xml.org/sax/features/external-general-entities', True)\n"
+    )
+    assert "XXE-001" in _rules(tmp_path, source)
+
+
+def test_does_not_flag_disabled_external_entities(tmp_path):
+    source = (
+        "from xml.sax.handler import feature_external_ges\n"
+        "parser.setFeature(feature_external_ges, False)\n"
+    )
+    assert "XXE-001" not in _rules(tmp_path, source)
+
+
+def test_does_not_flag_unrelated_sax_feature(tmp_path):
+    source = "parser.setFeature('namespaces', True)\n"
+    assert "XXE-001" not in _rules(tmp_path, source)
