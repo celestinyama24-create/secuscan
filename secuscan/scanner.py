@@ -768,9 +768,13 @@ class _Visitor(ast.NodeVisitor):
                     if client_type:
                         class_http_clients[target.id] = client_type
                     else:
-                        class_http_clients.pop(target.id, None)
+                        # Conserver un marqueur d'écrasement : un attribut non-client
+                        # défini dans un parent masque bien le client d'un parent suivant.
+                        class_http_clients[target.id] = ""
         self.class_http_client_attrs[node.name] = class_http_clients
         for attribute, client_type in class_http_clients.items():
+            if not client_type:
+                continue
             for receiver in ("self", "cls", node.name):
                 self.http_client_attrs[f"{receiver}.{attribute}"] = client_type
         # Résout les clients HTTP construits dans __init__ pour analyser les
