@@ -64,6 +64,12 @@ DASHBOARD_TEMPLATE = """
     .filter-button { background:#1c4770; border-color:#2c659a; cursor:pointer; }
     .filter-clear { padding:10px 4px; white-space:nowrap; }
     .result-count { color:var(--muted); margin:0 0 12px; font-size:13px; }
+    .pagination { display:flex; align-items:center; justify-content:space-between;
+                  gap:12px; margin:18px 0; flex-wrap:wrap; }
+    .page-link { display:inline-block; border:1px solid var(--line); border-radius:9px;
+                 padding:8px 13px; background:var(--panel); }
+    .page-link[aria-disabled="true"] { opacity:.45; pointer-events:none; }
+    .page-status { color:var(--muted); font-size:13px; }
     @media (max-width:720px) {
       .filters { grid-template-columns:1fr 1fr; }
       .filters .field:first-child { grid-column:1 / -1; }
@@ -145,7 +151,7 @@ DASHBOARD_TEMPLATE = """
         <table>
           <thead><tr><th>{{ labels['web.col_date'] }}</th><th>{{ labels['web.col_target'] }}</th><th>{{ labels['web.col_risk'] }}</th><th>{{ labels['web.col_findings'] }}</th><th>{{ labels['web.col_report'] }}</th></tr></thead>
           <tbody>
-          {% for scan in filtered_scans %}
+          {% for scan in page_scans %}
             <tr>
               <td>{{ scan.generated_at or '-' }}</td>
               <td><code>{{ scan.target or '-' }}</code></td>
@@ -157,6 +163,13 @@ DASHBOARD_TEMPLATE = """
           </tbody>
         </table>
       </div>
+      <nav class="pagination" aria-label="{{ labels['web.pagination'] }}">
+        <a class="page-link" href="{{ previous_url or '#' }}"
+           aria-disabled="{{ 'false' if previous_url else 'true' }}">{{ labels['web.previous'] }}</a>
+        <span class="page-status">{{ labels['web.page_status'].format(page=page_number, pages=page_count, count=filtered_scans|length) }}</span>
+        <a class="page-link" href="{{ next_url or '#' }}"
+           aria-disabled="{{ 'false' if next_url else 'true' }}">{{ labels['web.next'] }}</a>
+      </nav>
     {% elif scans %}
       <section class="panel empty"><h2>{{ labels['web.no_filter_results'] }}</h2></section>
     {% else %}
@@ -180,6 +193,7 @@ _WEB_KEYS = (
     "col_risk", "col_findings", "col_report", "view", "no_scans", "first_scan", "footer",
     "language", "search", "search_placeholder", "filter_risk", "risk_all",
     "apply_filters", "clear_filters", "results_count", "no_filter_results",
+    "pagination", "previous", "next", "page_status",
 )
 
 
@@ -224,7 +238,8 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
     @app.get("/")
     def dashboard():
         locale = normalize_language(request.args.get("lang", default_language))
-        scans = list_history(directory)[:20]
+        scans = list_history(directory)
+        recent_scans = scans[:20]
         search_query = request.args.get("q", "").strip()[:120]
         risk_filter = request.args.get("risk", "").strip().lower()
         risk_groups = {
@@ -250,16 +265,35 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
                 ("info", "info"), ("none", "none"),
             )
         ]
-        total_findings = sum(scan["total_findings"] for scan in scans)
+        try:
+            page_number = max(1, int(request.args.get("page", "1")))
+        except (TypeError, ValueError):
+            page_number = 1
+        page_count = max(1, (len(filtered_scans) + 19) // 20)
+        page_number = min(page_number, page_count)
+        page_scans = filtered_scans[(page_number - 1) * 20:page_number * 20]
+
+        def page_url(number):
+            return url_for(
+                "dashboard", lang=locale, q=search_query or None,
+                risk=risk_filter or None, page=number,
+            )
+
+        total_findings = sum(scan["total_findings"] for scan in recent_scans)
         high_risk = sum(
             scan["risk_level"] in {"critique", "haute", "critical", "high"}
-            for scan in scans
+            for scan in recent_scans
         )
         context = _dashboard_context(locale, "dashboard")
         context.update(
             title=translate("web.history_title", locale),
             scans=scans,
             filtered_scans=filtered_scans,
+            page_scans=page_scans,
+            page_number=page_number,
+            page_count=page_count,
+            previous_url=page_url(page_number - 1) if page_number > 1 else None,
+            next_url=page_url(page_number + 1) if page_number < page_count else None,
             search_query=search_query,
             risk_filter=risk_filter,
             risk_options=risk_options,
