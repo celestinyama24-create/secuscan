@@ -25,12 +25,7 @@ def test_finds_requirements_files_and_skips_virtualenvs(tmp_path):
     assert {p.name for p in found} == {"requirements.txt", "requirements-dev.txt"}
 
 
-def test_finds_poetry_and_pep751_locked_projects_but_not_unsupported_formats(tmp_path):
-    poetry = tmp_path / "poetry-app"
-    poetry.mkdir()
-    (poetry / "pyproject.toml").write_text("[tool.poetry]\nname='demo'\n", encoding="utf-8")
-    (poetry / "poetry.lock").write_text("", encoding="utf-8")
-
+def test_finds_pep751_locked_projects_but_not_unsupported_formats(tmp_path):
     pep751 = tmp_path / "standard-app"
     pep751.mkdir()
     (pep751 / "pylock.toml").write_text("", encoding="utf-8")
@@ -71,8 +66,7 @@ def test_reports_known_vulnerability(tmp_path, monkeypatch):
 
 
 def test_locked_project_uses_pip_audit_locked_mode(tmp_path, monkeypatch):
-    (tmp_path / "pyproject.toml").write_text("[tool.poetry]\nname='demo'\n", encoding="utf-8")
-    (tmp_path / "poetry.lock").write_text("", encoding="utf-8")
+    (tmp_path / "pylock.toml").write_text("", encoding="utf-8")
     calls = []
 
     def fake_run(command, **kwargs):
