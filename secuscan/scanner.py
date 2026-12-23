@@ -132,6 +132,8 @@ class _Visitor(ast.NodeVisitor):
             name = target.id
         elif isinstance(target, ast.Attribute):
             name = target.attr
+        elif isinstance(target, ast.Constant) and isinstance(target.value, str):
+            name = target.value
         elif (
             isinstance(target, ast.Subscript)
             and isinstance(target.slice, ast.Constant)
