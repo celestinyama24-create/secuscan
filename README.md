@@ -13,7 +13,7 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 | `CMD-001/002/003` | Critique / Haute | Injection de commandes (`os.system`, `subprocess` avec `shell=True`, `os.popen`, `asyncio.create_subprocess_shell`) |
 | `XSS-001/002/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, filtre `|safe`) |
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
-| `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
+| `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |\n| `SSRF-001` | Haute | URL issue d'une requête transmise directement à `requests` ou `httpx` |\n| `XXE-001` | Haute | Activation explicite des entités XML externes dans un parseur SAX |
 | `UPLOAD-001` | Haute | Enregistrement d'un téléversement avec un nom fourni par l'utilisateur sans assainissement détecté |
 | `UPLOAD-002` | Moyenne | Utilisation du type MIME déclaré par le client dans une décision de validation (à confirmer par une vérification indépendante du contenu) |
 | `UPLOAD-003` | Info | Absence de limite Flask `MAX_CONTENT_LENGTH` repérée dans le code analysé malgré un téléversement |
@@ -106,7 +106,9 @@ L'identifiant de chaque analyse est affiché après le scan. L'historique conser
 - La sévérité DEP-001 est fixée à « haute » car le format JSON standard de pip-audit ne fournit pas toujours une sévérité CVSS exploitable. L'identifiant de vulnérabilité et les versions corrigées sont affichés lorsqu'ils sont disponibles.
 - Les constats doivent être vérifiés par un humain avant toute décision de mise en production.
 
-## Tests
+- La règle SSRF couvre les appels directs usuels à `requests` et `httpx` avec des URL issues de paramètres de requête suivis localement ; elle ne prouve pas qu'une validation d'hôte ou de redirection est absente dans tout le programme.
+- La règle XXE cible l'activation explicite des entités externes SAX ; elle ne couvre pas tous les parseurs XML ni toutes les configurations possibles.
+\n## Tests
 
 ```bash
 pip install pytest
