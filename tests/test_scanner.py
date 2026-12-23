@@ -245,3 +245,41 @@ def test_does_not_flag_asyncio_create_subprocess_exec(tmp_path):
 def test_does_not_confuse_unrelated_popen_method(tmp_path):
     findings = _scan(tmp_path, "process.popen(command)\n")
     assert "CMD-003" not in findings
+
+
+
+def test_detects_request_path_passed_to_open(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\nopen(request.args.get('file'))\n",
+    )
+    assert "PATH-001" in findings
+
+
+def test_detects_request_path_nested_in_os_path_join(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import os\nfrom flask import request\nopen(os.path.join('/srv/uploads', request.args['name']))\n",
+    )
+    assert "PATH-001" in findings
+
+
+def test_detects_request_path_with_pathlib_read_text(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from pathlib import Path\nfrom flask import request\nPath(request.args.get('file')).read_text()\n",
+    )
+    assert "PATH-001" in findings
+
+
+def test_does_not_flag_constant_file_path(tmp_path):
+    findings = _scan(tmp_path, "open('/srv/app/config.json').read()\n")
+    assert "PATH-001" not in findings
+
+
+def test_does_not_flag_request_data_not_used_as_file_path(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\nname = request.args.get('name')\nprint(name)\n",
+    )
+    assert "PATH-001" not in findings

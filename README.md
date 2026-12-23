@@ -13,6 +13,7 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 | `CMD-001/002/003` | Critique / Haute | Injection de commandes (`os.system`, `subprocess` avec `shell=True`, `os.popen`, `asyncio.create_subprocess_shell`) |
 | `XSS-001/002/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, filtre `|safe`) |
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
+| `PATH-001` | Haute | Traversée de répertoires (chemin de fichier directement contrôlé par une requête web) |
 | `TLS-001` | Haute | Vérification TLS désactivée (`verify=False`) |
 | `CFG-001` | Haute | `debug=True` en production |
 | `EVAL-001/002` | Haute | `eval()` / `exec()` |
