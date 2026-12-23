@@ -329,3 +329,57 @@ def test_detects_pathlib_path_built_from_tainted_variable(tmp_path):
         "candidate.read_text()\n",
     )
     assert "PATH-001" in findings
+
+
+def test_detects_uploaded_file_saved_with_raw_filename(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "uploaded = request.files['document']\n"
+        "uploaded.save('/srv/uploads/' + uploaded.filename)\n",
+    )
+    assert "UPLOAD-001" in findings
+
+
+def test_detects_uploaded_filename_through_intermediate_variables(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import os\n"
+        "uploaded = request.files['document']\n"
+        "filename = uploaded.filename\n"
+        "destination = os.path.join('/srv/uploads', filename)\n"
+        "uploaded.save(destination)\n",
+    )
+    assert "UPLOAD-001" in findings
+
+
+def test_does_not_flag_uploaded_file_with_secure_filename(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "from werkzeug.utils import secure_filename\n"
+        "uploaded = request.files['document']\n"
+        "filename = secure_filename(uploaded.filename)\n"
+        "destination = '/srv/uploads/' + filename\n"
+        "uploaded.save(destination)\n",
+    )
+    assert "UPLOAD-001" not in findings
+
+
+def test_does_not_flag_unrelated_object_save(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "document.save(user_provided_filename)\n",
+    )
+    assert "UPLOAD-001" not in findings
+
+
+def test_does_not_flag_uploaded_file_saved_to_server_generated_name(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "uploaded = request.files['document']\n"
+        "uploaded.save('/srv/uploads/generated-123.bin')\n",
+    )
+    assert "UPLOAD-001" not in findings

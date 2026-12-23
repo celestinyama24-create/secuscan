@@ -80,6 +80,8 @@ class _Visitor(ast.NodeVisitor):
         # Variables dont la valeur dépend d'une entrée de requête.
         self.untrusted_path_names: set[str] = set()
         self.pathlib_path_names: set[str] = set()
+        self.upload_file_names: set[str] = set()
+        self.unsafe_upload_filename_names: set[str] = set()
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -153,6 +155,8 @@ class _Visitor(ast.NodeVisitor):
         kind = _sql_expression_kind(node.value)
         is_untrusted_path = self._contains_request_path(node.value)
         is_tainted_pathlib_path = is_untrusted_path and self._is_pathlib_constructor(node.value)
+        is_upload_file = self._contains_uploaded_file(node.value)
+        is_unsafe_upload_filename = self._contains_unsafe_upload_filename(node.value)
         for target in node.targets:
             if isinstance(target, ast.Name):
                 if kind:
@@ -167,6 +171,14 @@ class _Visitor(ast.NodeVisitor):
                     self.pathlib_path_names.add(target.id)
                 else:
                     self.pathlib_path_names.discard(target.id)
+                if is_upload_file:
+                    self.upload_file_names.add(target.id)
+                else:
+                    self.upload_file_names.discard(target.id)
+                if is_unsafe_upload_filename:
+                    self.unsafe_upload_filename_names.add(target.id)
+                else:
+                    self.unsafe_upload_filename_names.discard(target.id)
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     self.static_template_names.add(target.id)
                     if re.search(r"\|\s*safe\b", node.value.value):
@@ -195,6 +207,43 @@ class _Visitor(ast.NodeVisitor):
             if self._contains_request_path(node.value) or node.target.id in self.untrusted_path_names:
                 self.untrusted_path_names.add(node.target.id)
         self.generic_visit(node)
+
+    def _contains_uploaded_file(self, node: ast.AST) -> bool:
+        """Repère un objet fichier provenant de request.files."""
+        for item in ast.walk(node):
+            if isinstance(item, ast.Name) and item.id in self.upload_file_names:
+                return True
+            if (
+                isinstance(item, ast.Attribute)
+                and item.attr in {"files", "FILES"}
+                and isinstance(item.value, ast.Name)
+                and item.value.id == "request"
+            ):
+                return True
+        return False
+
+    def _is_secure_filename_call(self, node: ast.Call) -> bool:
+        if isinstance(node.func, ast.Name):
+            imported = self.imported_names.get(node.func.id, "")
+            return node.func.id == "secure_filename" or imported.endswith(".secure_filename")
+        return isinstance(node.func, ast.Attribute) and node.func.attr == "secure_filename"
+
+    def _contains_unsafe_upload_filename(self, node: ast.AST) -> bool:
+        """Repère filename issu d'un upload, sauf s'il est passé par secure_filename()."""
+        def visit(item: ast.AST) -> bool:
+            if isinstance(item, ast.Call) and self._is_secure_filename_call(item):
+                return False
+            if isinstance(item, ast.Name) and item.id in self.unsafe_upload_filename_names:
+                return True
+            if (
+                isinstance(item, ast.Attribute)
+                and item.attr == "filename"
+                and self._contains_uploaded_file(item.value)
+            ):
+                return True
+            return any(visit(child) for child in ast.iter_child_nodes(item))
+
+        return visit(node)
 
     def _is_pathlib_constructor(self, node: ast.AST) -> bool:
         if not isinstance(node, ast.Call):
@@ -264,6 +313,19 @@ class _Visitor(ast.NodeVisitor):
         func = node.func
         module, method = self._call_target(func)
         self._check_untrusted_file_path(node, module, method)
+
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr == "save"
+            and self._contains_uploaded_file(func.value)
+            and node.args
+            and self._contains_unsafe_upload_filename(node.args[0])
+        ):
+            self._flag(
+                node, "UPLOAD-001", SEV_HIGH,
+                "Un fichier téléversé est enregistré avec un nom fourni par l'utilisateur sans assainissement détecté.",
+                "Appliquer werkzeug.utils.secure_filename() au nom, générer si possible un nom de stockage côté serveur et vérifier que le chemin final reste dans le répertoire autorisé.",
+            )
 
         if method in SQL_SINKS and node.args:
             arg = node.args[0]
