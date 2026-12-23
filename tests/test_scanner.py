@@ -694,3 +694,51 @@ def test_does_not_flag_safe_parameterized_sql_instance_attribute(tmp_path):
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
+
+
+def test_does_not_flag_safe_instance_when_constructor_parameter_is_untainted(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import requests\n"
+        "class RemoteClient:\n"
+        "    def __init__(self, url):\n"
+        "        self.url = url\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "RemoteClient('https://api.example.com/status').fetch()\n",
+    )
+    assert "SSRF-001" not in findings
+
+
+def test_detects_ssrf_through_alias_of_tainted_instance(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class RemoteClient:\n"
+        "    def __init__(self, url):\n"
+        "        self.url = url\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "client = RemoteClient(request.args.get('url'))\n"
+        "copie = client\n"
+        "copie.fetch()\n",
+    )
+    assert "SSRF-001" in findings
+
+
+def test_does_not_confuse_tainted_instance_with_separate_safe_instance(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "import requests\n"
+        "class RemoteClient:\n"
+        "    def __init__(self, url):\n"
+        "        self.url = url\n"
+        "    def fetch(self):\n"
+        "        requests.get(self.url)\n"
+        "unsafe_client = RemoteClient(request.args.get('url'))\n"
+        "safe_client = RemoteClient('https://api.example.com/status')\n"
+        "safe_client.fetch()\n",
+    )
+    assert "SSRF-001" not in findings
