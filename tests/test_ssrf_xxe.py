@@ -278,3 +278,32 @@ def test_diamond_inheritance_finds_http_client_from_shared_ancestor(tmp_path):
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
+
+
+
+def test_inherited_method_resolution_follows_c3_mro_not_depth_first_search():
+    import ast
+
+    from secuscan.scanner import ScanResult, _Visitor
+
+    source = """
+class RootGateway:
+    def fetch(self):
+        pass
+
+class LeftGateway(RootGateway):
+    pass
+
+class RightGateway(RootGateway):
+    def fetch(self):
+        return 'right'
+
+class CombinedGateway(LeftGateway, RightGateway):
+    pass
+"""
+    visitor = _Visitor("app.py", ScanResult())
+    visitor.visit(ast.parse(source))
+
+    method, owner = visitor._resolve_class_method_owner("CombinedGateway", "fetch")
+    assert method is not None
+    assert owner == "RightGateway"
