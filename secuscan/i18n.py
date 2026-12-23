@@ -135,12 +135,12 @@ def localize_finding(finding: Any, language: str | None = None) -> dict[str, Any
     if normalize_language(language) == "fr":
         return item
 
+    original = str(get_value("message", ""))
+    item["message_source"] = str(get_value("message_source", original))
     rule = str(get_value("rule", ""))
     message, fix = RULE_TEXT_EN.get(
         rule, (str(get_value("message", "")), str(get_value("fix", "")))
     )
-    original = str(get_value("message", ""))
-
     if rule == "SEC-001":
         match = re.search(r"«\s*([^»]+?)\s*»", original)
         if match:
