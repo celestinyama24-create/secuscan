@@ -1,16 +1,17 @@
-"""Tableau de bord web local pour consulter l'historique SecuScan."""
+"""Local, read-only SecuScan dashboard with English/French interface."""
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Optional
 
-from flask import Flask, abort, render_template_string
+from flask import Flask, abort, render_template_string, request, url_for
 
 from .history import default_history_dir, list_history, load_history
+from .i18n import normalize_language, translate
 
 DASHBOARD_TEMPLATE = """
 <!doctype html>
-<html lang="fr">
+<html lang="{{ language }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +23,8 @@ DASHBOARD_TEMPLATE = """
     body { margin:0; background:var(--bg); color:var(--text);
            font:15px/1.55 system-ui,-apple-system,sans-serif; }
     main { width:min(1080px, calc(100% - 32px)); margin:36px auto 64px; }
-    header { margin-bottom:28px; }
+    header { margin-bottom:28px; display:flex; justify-content:space-between;
+             align-items:flex-start; gap:18px; flex-wrap:wrap; }
     h1 { margin:0 0 6px; font-size:clamp(27px,5vw,38px); }
     h2 { margin:0 0 16px; font-size:20px; }
     p { margin:5px 0; }
@@ -49,60 +51,69 @@ DASHBOARD_TEMPLATE = """
     .back { display:inline-block; margin-bottom:20px; }
     .empty { text-align:center; padding:38px 18px; }
     code { overflow-wrap:anywhere; color:#c9ddf5; }
+    .languages { display:flex; gap:10px; align-items:center; white-space:nowrap; }
+    .languages a[aria-current="true"] { color:var(--text); font-weight:700; }
   </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>SecuScan</h1>
-    <p class="muted">Tableau de bord de sécurité · consultation locale</p>
+    <div>
+      <h1>SecuScan</h1>
+      <p class="muted">{{ labels['web.subtitle'] }}</p>
+    </div>
+    <nav class="languages" aria-label="{{ labels['web.language'] }}">
+      <span class="muted">{{ labels['web.language'] }}:</span>
+      <a href="{{ language_urls['en'] }}" lang="en" aria-current="{{ 'true' if language == 'en' else 'false' }}">EN</a>
+      <a href="{{ language_urls['fr'] }}" lang="fr" aria-current="{{ 'true' if language == 'fr' else 'false' }}">FR</a>
+    </nav>
   </header>
   {% if report %}
-    <a class="back" href="{{ url_for('dashboard') }}">← Retour à l'historique</a>
+    <a class="back" href="{{ url_for('dashboard', lang=language) }}">{{ labels['web.back'] }}</a>
     <section class="panel">
-      <h2>Détail de l'analyse</h2>
-      <p><strong>Cible :</strong> <code>{{ report.get('target', '-') }}</code></p>
-      <p><strong>Date :</strong> {{ report.get('generated_at', '-') }}</p>
-      <p><strong>Identifiant :</strong> <code>{{ scan_id }}</code></p>
-      <p><strong>Version :</strong> {{ report.get('version', '-') }}</p>
+      <h2>{{ labels['web.detail_title'] }}</h2>
+      <p><strong>{{ labels['web.target'] }} :</strong> <code>{{ report.get('target', '-') }}</code></p>
+      <p><strong>{{ labels['web.date'] }} :</strong> {{ report.get('generated_at', '-') }}</p>
+      <p><strong>{{ labels['web.identifier'] }} :</strong> <code>{{ scan_id }}</code></p>
+      <p><strong>{{ labels['web.version'] }} :</strong> {{ report.get('version', '-') }}</p>
     </section>
     <div class="grid">
-      <div class="metric"><strong>{{ summary.get('total_findings', 0) }}</strong><span>Constats détectés</span></div>
-      <div class="metric"><strong>{{ summary.get('risk_level', 'aucun')|upper }}</strong><span>Niveau de risque maximal</span></div>
+      <div class="metric"><strong>{{ summary.get('total_findings', 0) }}</strong><span>{{ labels['web.findings_detected'] }}</span></div>
+      <div class="metric"><strong>{{ risk_labels.get(summary.get('risk_level', 'none'), summary.get('risk_level', 'none'))|upper }}</strong><span>{{ labels['web.max_risk'] }}</span></div>
       {% for severity, count in summary.get('by_severity', {}).items() %}
-      <div class="metric"><strong>{{ count }}</strong><span>{{ severity|capitalize }}</span></div>
+      <div class="metric"><strong>{{ count }}</strong><span>{{ severity_labels.get(severity, severity|capitalize) }}</span></div>
       {% endfor %}
     </div>
-    <h2>Constats de sécurité</h2>
+    <h2>{{ labels['web.security_findings'] }}</h2>
     {% for finding in report.get('findings', []) %}
       <article class="finding">
-        <h3>{{ finding.get('rule', 'Règle inconnue') }} <span class="tag">{{ finding.get('severity', 'non précisée') }}</span></h3>
-        <p><strong>Emplacement :</strong> <code>{{ finding.get('file', '-') }}{% if finding.get('line') %}:{{ finding.get('line') }}{% endif %}</code></p>
+        <h3>{{ finding.get('rule', labels['web.unknown_rule']) }} <span class="tag">{{ severity_labels.get(finding.get('severity'), finding.get('severity', labels['web.unspecified'])) }}</span></h3>
+        <p><strong>{{ labels['web.location'] }} :</strong> <code>{{ finding.get('file', '-') }}{% if finding.get('line') %}:{{ finding.get('line') }}{% endif %}</code></p>
         <p>{{ finding.get('message', '-') }}</p>
-        <p><strong>Correction recommandée :</strong> {{ finding.get('fix', '-') }}</p>
+        <p><strong>{{ labels['web.recommendation'] }} :</strong> {{ finding.get('fix', '-') }}</p>
       </article>
     {% else %}
-      <section class="panel empty"><h2>Aucun constat détecté</h2><p class="muted">Cette analyse ne contient aucune vulnérabilité signalée.</p></section>
+      <section class="panel empty"><h2>{{ labels['web.no_findings'] }}</h2><p class="muted">{{ labels['web.no_findings_detail'] }}</p></section>
     {% endfor %}
   {% else %}
     <div class="grid">
-      <div class="metric"><strong>{{ scans|length }}</strong><span>Analyses enregistrées</span></div>
-      <div class="metric"><strong>{{ total_findings }}</strong><span>Constats dans les 20 dernières analyses</span></div>
-      <div class="metric"><strong>{{ high_risk }}</strong><span>Analyses avec risque critique ou élevé</span></div>
+      <div class="metric"><strong>{{ scans|length }}</strong><span>{{ labels['web.scans_recorded'] }}</span></div>
+      <div class="metric"><strong>{{ total_findings }}</strong><span>{{ labels['web.findings_last_scans'] }}</span></div>
+      <div class="metric"><strong>{{ high_risk }}</strong><span>{{ labels['web.high_risk_scans'] }}</span></div>
     </div>
-    <h2>Historique des analyses</h2>
+    <h2>{{ labels['web.history_title'] }}</h2>
     {% if scans %}
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Date</th><th>Cible</th><th>Risque</th><th>Constats</th><th>Rapport</th></tr></thead>
+          <thead><tr><th>{{ labels['web.col_date'] }}</th><th>{{ labels['web.col_target'] }}</th><th>{{ labels['web.col_risk'] }}</th><th>{{ labels['web.col_findings'] }}</th><th>{{ labels['web.col_report'] }}</th></tr></thead>
           <tbody>
           {% for scan in scans %}
             <tr>
               <td>{{ scan.generated_at or '-' }}</td>
               <td><code>{{ scan.target or '-' }}</code></td>
-              <td><span class="tag">{{ scan.risk_level }}</span></td>
+              <td><span class="tag">{{ risk_labels.get(scan.risk_level, scan.risk_level) }}</span></td>
               <td>{{ scan.total_findings }}</td>
-              <td><a href="{{ url_for('scan_detail', scan_id=scan.id) }}">Consulter →</a></td>
+              <td><a href="{{ url_for('scan_detail', scan_id=scan.id, lang=language) }}">{{ labels['web.view'] }}</a></td>
             </tr>
           {% endfor %}
           </tbody>
@@ -110,40 +121,78 @@ DASHBOARD_TEMPLATE = """
       </div>
     {% else %}
       <section class="panel empty">
-        <h2>Aucune analyse enregistrée</h2>
-        <p class="muted">Lancez votre première analyse avec la commande SecuScan. Son rapport apparaîtra ici.</p>
+        <h2>{{ labels['web.no_scans'] }}</h2>
+        <p class="muted">{{ labels['web.first_scan'] }}</p>
       </section>
     {% endif %}
   {% endif %}
-  <p class="muted" style="margin-top:28px;font-size:12px">SecuScan · Les rapports restent sur cet ordinateur.</p>
+  <p class="muted" style="margin-top:28px;font-size:12px">{{ labels['web.footer'] }}</p>
 </main>
 </body>
 </html>
 """
 
+_WEB_KEYS = (
+    "subtitle", "back", "detail_title", "target", "date", "identifier", "version",
+    "findings_detected", "max_risk", "security_findings", "location", "recommendation",
+    "unknown_rule", "unspecified", "no_findings", "no_findings_detail", "scans_recorded",
+    "findings_last_scans", "high_risk_scans", "history_title", "col_date", "col_target",
+    "col_risk", "col_findings", "col_report", "view", "no_scans", "first_scan", "footer",
+    "language",
+)
 
-def create_app(history_dir: Optional[Path] = None) -> Flask:
-    """Crée l'application Flask en lecture seule."""
+
+def _dashboard_context(language: str, endpoint: str, scan_id: Optional[str] = None) -> dict:
+    labels = {f"web.{key}": translate(f"web.{key}", language) for key in _WEB_KEYS}
+    severity_labels = {
+        severity: translate(f"severity.{severity}", language)
+        for severity in ("critique", "haute", "moyenne", "faible", "info")
+    }
+    risk_labels = {
+        risk: translate(f"web.risk.{risk}", language)
+        for risk in ("none", "critique", "haute", "moyenne", "faible", "info")
+    }
+    urls = {}
+    for locale in ("en", "fr"):
+        values = {"lang": locale}
+        if scan_id is not None:
+            values["scan_id"] = scan_id
+        urls[locale] = url_for(endpoint, **values)
+    return {
+        "language": language,
+        "labels": labels,
+        "severity_labels": severity_labels,
+        "risk_labels": risk_labels,
+        "language_urls": urls,
+    }
+
+
+def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flask:
+    """Create the read-only local dashboard; English is the default language."""
     app = Flask(__name__)
     app.config["SECRET_KEY"] = None
     app.config["JSON_AS_ASCII"] = False
     directory = Path(history_dir or default_history_dir()).expanduser()
+    default_language = normalize_language(language)
 
     @app.get("/")
     def dashboard():
+        locale = normalize_language(request.args.get("lang", default_language))
         scans = list_history(directory)[:20]
         total_findings = sum(scan["total_findings"] for scan in scans)
         high_risk = sum(
-            scan["risk_level"] in {"critique", "haute"} for scan in scans
+            scan["risk_level"] in {"critique", "haute", "critical", "high"}
+            for scan in scans
         )
-        return render_template_string(
-            DASHBOARD_TEMPLATE,
-            title="Tableau de bord",
+        context = _dashboard_context(locale, "dashboard")
+        context.update(
+            title=translate("web.history_title", locale),
             scans=scans,
             total_findings=total_findings,
             high_risk=high_risk,
             report=None,
         )
+        return render_template_string(DASHBOARD_TEMPLATE, **context)
 
     @app.get("/scan/<scan_id>")
     def scan_detail(scan_id: str):
@@ -151,18 +200,20 @@ def create_app(history_dir: Optional[Path] = None) -> Flask:
             report = load_history(scan_id, directory)
         except (OSError, ValueError):
             abort(404)
-        return render_template_string(
-            DASHBOARD_TEMPLATE,
-            title="Détail de l'analyse",
+        locale = normalize_language(request.args.get("lang", report.get("language", default_language)))
+        context = _dashboard_context(locale, "scan_detail", scan_id)
+        context.update(
+            title=translate("web.detail_title", locale),
             report=report,
             summary=report.get("summary", {}),
             scan_id=scan_id,
         )
+        return render_template_string(DASHBOARD_TEMPLATE, **context)
 
     return app
 
 
 def run_web_server(history_dir: Optional[Path] = None, port: int = 5000) -> None:
-    """Démarre le tableau de bord uniquement sur l'interface locale."""
+    """Start the dashboard on the loopback interface only."""
     app = create_app(history_dir)
     app.run(host="127.0.0.1", port=port, debug=False)
