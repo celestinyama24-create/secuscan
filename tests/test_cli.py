@@ -80,15 +80,32 @@ def test_cli_saves_and_lists_history(tmp_path, capsys):
     source.write_text('print("hello")\n', encoding="utf-8")
     history_dir = tmp_path / "history"
 
-    assert main([str(source), "--history-dir", str(history_dir)]) == 0
+    assert main([str(source), "--history-dir", str(history_dir), "--language", "fr"]) == 0
     assert "ID :" in capsys.readouterr().err
 
-    assert main(["--history", "--history-dir", str(history_dir)]) == 0
+    assert main(["--history", "--history-dir", str(history_dir), "--language", "fr"]) == 0
     listing = capsys.readouterr().out
     assert "Historique SecuScan" in listing
     assert "clean.py" in listing
 
 
+
+def test_cli_history_english_output_and_empty_history(tmp_path, capsys):
+    history_dir = tmp_path / "empty-history"
+    assert main(["--history", "--history-dir", str(history_dir), "--language", "en"]) == 0
+    output = capsys.readouterr().out
+    assert "No scans recorded in:" in output
+
+    source = tmp_path / "clean.py"
+    source.write_text('print("hello")\\n', encoding="utf-8")
+    assert main([str(source), "--history-dir", str(history_dir), "--language", "en"]) == 0
+    capsys.readouterr()
+    assert main(["--history", "--history-dir", str(history_dir), "--language", "en"]) == 0
+    listing = capsys.readouterr().out
+    assert "SecuScan history" in listing
+    assert "Directory:" in listing
+    assert "Target:" in listing
+    assert "finding(s)" in listing
 def test_cli_displays_a_saved_report(tmp_path, capsys):
     source = tmp_path / "clean.py"
     source.write_text('print("hello")\n', encoding="utf-8")
