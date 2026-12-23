@@ -16,6 +16,8 @@ Il lit votre code source sans l'exécuter et signale les failles courantes, avec
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
 | `SSRF-001` | Haute | URL issue d'une requête transmise directement à `requests` ou `httpx` |
 | `XXE-001` | Haute | Activation explicite des entités XML externes dans un parseur SAX |
+| `CSRF-001` | Moyenne | Vue Django décorée avec `csrf_exempt` (à vérifier selon les protections alternatives) |
+| `COOKIE-001` | Moyenne | Cookie de session/authentification sans attributs `Secure` et/ou `HttpOnly` explicites |
 | `UPLOAD-001` | Haute | Enregistrement d'un téléversement avec un nom fourni par l'utilisateur sans assainissement détecté |
 | `UPLOAD-002` | Moyenne | Utilisation du type MIME déclaré par le client dans une décision de validation (à confirmer par une vérification indépendante du contenu) |
 | `UPLOAD-003` | Info | Absence de limite Flask `MAX_CONTENT_LENGTH` repérée dans le code analysé malgré un téléversement |
@@ -110,6 +112,8 @@ L'identifiant de chaque analyse est affiché après le scan. L'historique conser
 
 - La règle SSRF couvre les appels directs usuels à `requests` et `httpx` avec des URL issues de paramètres de requête suivis localement ; elle ne prouve pas qu'une validation d'hôte ou de redirection est absente dans tout le programme.
 - La règle XXE cible l'activation explicite des entités externes SAX ; elle ne couvre pas tous les parseurs XML ni toutes les configurations possibles.
+- `CSRF-001` signale l'exemption `csrf_exempt` mais ne sait pas vérifier si une authentification par jeton ou une autre protection appropriée est appliquée.
+- `COOKIE-001` cible les noms de cookies qui semblent liés à une session ou à une authentification ; le contexte complet du navigateur et du déploiement doit être vérifié.
 
 ## Tests
 
@@ -120,7 +124,7 @@ pytest
 
 ## Validation sur un projet de référence
 
-Le workflow GitHub Actions **Reference security scan** analyse périodiquement les sources d'un instantané épinglé du projet volontairement vulnérable [PyGoat](https://github.com/vulnerable-apps/pygoat). Il s'exécute après les modifications du moteur sur `main`, ou manuellement depuis l'onglet Actions.
+Le workflow GitHub Actions **Reference security scan** analyse automatiquement après les changements du moteur, ou sur demande, les sources d'un instantané épinglé du projet volontairement vulnérable [PyGoat](https://github.com/vulnerable-apps/pygoat). Il s'exécute après les modifications du moteur sur `main`, ou manuellement depuis l'onglet Actions.
 
 Le workflow télécharge uniquement le code source, n'installe pas les dépendances de PyGoat et n'exécute pas l'application. Il conserve le rapport JSON comme artefact GitHub pendant 30 jours. Ce benchmark permet de suivre les constats au fil des évolutions ; il ne constitue ni une certification ni une preuve d'absence de faux négatifs.
 
