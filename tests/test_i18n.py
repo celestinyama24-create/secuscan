@@ -47,3 +47,23 @@ def test_report_localizes_findings_without_changing_rule_ids():
     assert english["findings"][0]["rule"] == french["findings"][0]["rule"] == "SQLI-001"
     assert "SQL query" in english["findings"][0]["message"]
     assert "Requête SQL" in french["findings"][0]["message"]
+
+def test_baseline_key_is_stable_across_report_languages():
+    from secuscan.baseline import diff_findings
+
+    result = ScanResult()
+    result.add(
+        "app.py", 8, "SQLI-001", SEV_CRITICAL,
+        "Requête SQL construite avec une f-string : injection SQL possible.",
+        "Utiliser une requête paramétrée.",
+    )
+    english = build_report(result, language="en")
+    baseline_key = (
+        english["findings"][0]["rule"],
+        english["findings"][0]["file"],
+        english["findings"][0]["message_source"],
+    )
+    new_findings, fixed = diff_findings(result.findings, {baseline_key})
+
+    assert new_findings == []
+    assert fixed == []
