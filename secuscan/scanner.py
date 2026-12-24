@@ -1106,6 +1106,26 @@ class _Visitor(ast.NodeVisitor):
             instance_kind = self.instance_sql_attrs.get(canonical, {}).get(node.attr)
             if instance_kind:
                 return instance_kind
+
+        # Preserve the most specific construction type when an f-string is
+        # nested inside a larger concatenation (including loop accumulators).
+        if any(isinstance(item, ast.JoinedStr) for item in ast.walk(node)):
+            return "f-string"
+
+        # Appending a literal fragment to a known static query is not itself
+        # dynamic SQL. Keep the exclusion for parameterized query builders.
+        if (
+            isinstance(node, ast.BinOp)
+            and isinstance(node.op, ast.Add)
+            and isinstance(node.left, ast.Name)
+            and node.left.id not in self.dynamic_sql_names
+            and isinstance(node.right, ast.Constant)
+            and isinstance(node.right.value, str)
+            and not self._contains_dynamic_sql(node.left)
+            and not self._contains_dynamic_sql(node.right)
+        ):
+            return None
+
         kind = _sql_expression_kind(node)
         if kind:
             return kind
