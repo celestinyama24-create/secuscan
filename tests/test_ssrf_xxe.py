@@ -459,27 +459,27 @@ def test_does_not_flag_lxml_parser_with_external_features_disabled(tmp_path):
 
 def test_detects_ssrf_through_urllib3_poolmanager_urlopen(tmp_path):
     source = (
-        "import urllib3\\n"
-        "from flask import request\\n"
-        "pool = urllib3.PoolManager()\\n"
-        "pool.urlopen('GET', request.args.get('url'))\\n"
+        "import urllib3\n"
+        "from flask import request\n"
+        "pool = urllib3.PoolManager()\n"
+        "pool.urlopen('GET', request.args.get('url'))\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
 
 def test_detects_ssrf_through_chained_urllib3_urlopen(tmp_path):
     source = (
-        "import urllib3\\n"
-        "from flask import request\\n"
-        "urllib3.PoolManager().urlopen('GET', request.args.get('url'))\\n"
+        "import urllib3\n"
+        "from flask import request\n"
+        "urllib3.PoolManager().urlopen('GET', request.args.get('url'))\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
 
 def test_does_not_flag_static_urllib3_poolmanager_urlopen(tmp_path):
     source = (
-        "import urllib3\\n"
-        "pool = urllib3.PoolManager()\\n"
-        "pool.urlopen('GET', 'https://example.com/status')\\n"
+        "import urllib3\n"
+        "pool = urllib3.PoolManager()\n"
+        "pool.urlopen('GET', 'https://example.com/status')\n"
     )
     assert "SSRF-001" not in _rules(tmp_path, source)
