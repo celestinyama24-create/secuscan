@@ -269,3 +269,14 @@ def test_dashboard_trend_is_limited_to_latest_ten_scans(tmp_path):
     assert "/projects/trend-01" not in trend
     assert "/projects/trend-02" in trend
     assert "/projects/trend-11" in trend
+
+
+def test_dashboard_has_premium_responsive_theme_controls(tmp_path):
+    page = create_app(tmp_path).test_client().get("/").get_data(as_text=True)
+    assert 'class="brand-lockup"' in page
+    assert 'class="brand-mark"' in page
+    assert 'id="theme-toggle"' in page
+    assert ':root[data-theme="light"]' in page
+    assert 'secuscan-theme' in page
+    assert '@media (max-width:720px)' in page
+    assert 'prefers-reduced-motion:reduce' in page
