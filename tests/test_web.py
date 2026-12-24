@@ -42,7 +42,7 @@ def test_dashboard_lists_saved_scan_and_detail(tmp_path):
     response = client.get("/?lang=fr")
     page = response.get_data(as_text=True)
     assert response.status_code == 200
-    assert "Analyses enregistrées" in page
+    assert "Analyses correspondant aux filtres" in page
     assert "SQLI-001" not in page
     assert scan_id in page
 
