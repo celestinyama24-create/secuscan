@@ -2284,7 +2284,7 @@ def scan_directory(root: Path) -> ScanResult:
         if path.suffix.lower() == ".py":
             python_paths.append(path)
             scan_python_file(path, result)
-        elif path.suffix.lower() == ".html":
+        elif path.suffix.lower() in {".html", ".htm", ".jinja", ".jinja2", ".j2"}:
             scan_template_file(path, result)
         elif (
             path.name.startswith(".env")
