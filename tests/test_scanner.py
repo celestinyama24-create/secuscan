@@ -142,6 +142,45 @@ def test_scans_single_html_file(tmp_path):
     assert any(item.rule == "XSS-010" for item in result.findings)
 
 
+def test_detects_dynamic_sql_in_sqlalchemy_exec_driver_sql(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def run(name):\n"
+        "    statement = f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "    connection.exec_driver_sql(statement)\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_detects_dynamic_sql_passed_by_statement_keyword(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def run(name):\n"
+        "    statement = f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "    session.execute(statement=statement)\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_detects_dynamic_sql_passed_by_operation_keyword(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def run(name):\n"
+        "    operation = \"SELECT * FROM users WHERE name = '%s'\" % name\n"
+        "    cursor.execute(operation=operation)\n",
+    )
+    assert "SQLI-002" in findings
+
+
+def test_does_not_flag_parameterized_sqlalchemy_statement_keyword(tmp_path):
+    findings = _scan(
+        tmp_path,
+        'session.execute(statement=\"SELECT * FROM users WHERE id = :id\", params={\"id\": user_id})\n',
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
+
+
 def test_detects_dynamic_sql_in_django_queryset_raw(tmp_path):
     findings = _scan(
         tmp_path,
