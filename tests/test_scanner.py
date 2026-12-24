@@ -1513,16 +1513,16 @@ def test_does_not_flag_parameterized_annotated_instance_attribute(tmp_path):
 def test_detects_sql_injection_when_instance_attribute_is_dynamic_in_one_branch(tmp_path):
     findings = _scan(
         tmp_path,
-        "class QueryHolder:\\n"
-        "    pass\\n"
-        "\\n"
-        "def run(user_input, use_dynamic):\\n"
-        "    holder = QueryHolder()\\n"
-        "    if use_dynamic:\\n"
-        "        holder.query: str = f\\"SELECT * FROM users WHERE name = '{user_input}'\\"\\n"
-        "    else:\\n"
-        "        holder.query: str = \\"SELECT * FROM users WHERE name = ?\\"\\n"
-        "    cursor.execute(holder.query)\\n",
+        "class QueryHolder:\n"
+        "    pass\n"
+        "\n"
+        "def run(user_input, use_dynamic):\n"
+        "    holder = QueryHolder()\n"
+        "    if use_dynamic:\n"
+        "        holder.query: str = f\"SELECT * FROM users WHERE name = '{user_input}'\"\n"
+        "    else:\n"
+        "        holder.query: str = \"SELECT * FROM users WHERE name = ?\"\n"
+        "    cursor.execute(holder.query)\n",
     )
     assert "SQLI-001" in findings
 
@@ -1530,16 +1530,16 @@ def test_detects_sql_injection_when_instance_attribute_is_dynamic_in_one_branch(
 def test_does_not_flag_parameterized_instance_attribute_assigned_in_both_branches(tmp_path):
     findings = _scan(
         tmp_path,
-        "class QueryHolder:\\n"
-        "    pass\\n"
-        "\\n"
-        "def run(user_input, use_email):\\n"
-        "    holder = QueryHolder()\\n"
-        "    if use_email:\\n"
-        "        holder.query: str = \\"SELECT * FROM users WHERE email = ?\\"\\n"
-        "    else:\\n"
-        "        holder.query: str = \\"SELECT * FROM users WHERE name = ?\\"\\n"
-        "    cursor.execute(holder.query, (user_input,))\\n",
+        "class QueryHolder:\n"
+        "    pass\n"
+        "\n"
+        "def run(user_input, use_email):\n"
+        "    holder = QueryHolder()\n"
+        "    if use_email:\n"
+        "        holder.query: str = \"SELECT * FROM users WHERE email = ?\"\n"
+        "    else:\n"
+        "        holder.query: str = \"SELECT * FROM users WHERE name = ?\"\n"
+        "    cursor.execute(holder.query, (user_input,))\n",
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
