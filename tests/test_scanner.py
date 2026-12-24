@@ -1886,3 +1886,11 @@ def test_template_autoescape_true_is_not_reported(tmp_path):
         filename="page.html",
     )
     assert "XSS-010" not in findings
+
+
+def test_scans_jinja2_template_extensions(tmp_path):
+    for filename in ("page.htm", "page.jinja", "page.jinja2", "page.j2"):
+        source = tmp_path / filename
+        source.write_text("{% autoescape false %}{{ value }}{% endautoescape %}\n", encoding="utf-8")
+        result = scan_directory(source)
+        assert any(item.rule == "XSS-010" for item in result.findings), filename
