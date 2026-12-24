@@ -1665,3 +1665,14 @@ def test_detects_sql_injection_through_container_passthrough_helper(tmp_path):
         "cursor.execute(passthrough(queries)['search'])\n",
     )
     assert "SQLI-001" in findings
+
+
+def test_does_not_flag_dynamic_query_builder_called_with_constant_value(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def make_queries(name):\n"
+        "    return {'search': f\"SELECT * FROM users WHERE name = '{name}'\"}\n"
+        "cursor.execute(make_queries('trusted-name')['search'])\n",
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
