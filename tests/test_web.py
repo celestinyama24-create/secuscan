@@ -229,3 +229,41 @@ def test_dashboard_returns_404_for_malformed_history_report(tmp_path):
     )
     response = create_app(tmp_path).test_client().get("/scan/malformed")
     assert response.status_code == 404
+
+
+def test_dashboard_shows_accessible_scan_trend_oldest_to_newest(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    base = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    for index, finding_count in enumerate((3, 1, 5)):
+        report = sample_report()
+        report["target"] = f"/projects/trend-{index}"
+        report["generated_at"] = (base + timedelta(days=index)).isoformat()
+        report["summary"]["total_findings"] = finding_count
+        save_report(report, tmp_path)
+
+    client = create_app(tmp_path).test_client()
+    page = client.get("/?lang=fr").get_data(as_text=True)
+    assert "Évolution des constats · 10 dernières analyses" in page
+    assert page.index("/projects/trend-0") < page.index("/projects/trend-1") < page.index("/projects/trend-2")
+    assert 'aria-label="5 Constats"' in page
+    assert 'style="width:60%"' in page
+    assert 'style="width:20%"' in page
+    assert 'style="width:100%"' in page
+
+
+def test_dashboard_trend_is_limited_to_latest_ten_scans(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    base = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    for index in range(12):
+        report = sample_report()
+        report["target"] = f"/projects/trend-{index:02d}"
+        report["generated_at"] = (base + timedelta(days=index)).isoformat()
+        save_report(report, tmp_path)
+
+    page = create_app(tmp_path).test_client().get("/").get_data(as_text=True)
+    assert "/projects/trend-00" not in page
+    assert "/projects/trend-01" not in page
+    assert "/projects/trend-02" in page
+    assert "/projects/trend-11" in page
