@@ -1418,7 +1418,15 @@ class _Visitor(ast.NodeVisitor):
             isinstance(node.func, ast.Name) and module is None and method == "open"
         )
         is_os_open = module == "os" and method == "open"
-        is_send_file = module in {"flask", "werkzeug"} and method == "send_file"
+        is_send_file = (
+            module in {"flask", "werkzeug"} and method == "send_file"
+        ) or (
+            module in {"starlette.responses", "fastapi.responses"} and method == "FileResponse"
+        )
+        is_async_file_open = (
+            (module == "aiofiles" and method == "open")
+            or (module == "anyio" and method == "open_file")
+        )
         is_pathlib_method = False
         if isinstance(node.func, ast.Attribute) and node.func.attr in {
             "open", "read_text", "read_bytes", "write_text", "write_bytes"
@@ -1437,9 +1445,17 @@ class _Visitor(ast.NodeVisitor):
                 and receiver.func.attr == "Path"
             ):
                 is_pathlib_method = True
-        if not (is_builtin_open or is_os_open or is_send_file or is_pathlib_method):
+        if not (
+            is_builtin_open or is_os_open or is_send_file
+            or is_async_file_open or is_pathlib_method
+        ):
             return
         expressions = list(node.args[:1])
+        if is_send_file or is_async_file_open:
+            for keyword in node.keywords:
+                if keyword.arg in {"path", "filename", "file"}:
+                    expressions.append(keyword.value)
+                    break
         if isinstance(node.func, ast.Attribute):
             expressions.append(node.func.value)
         if any(self._contains_request_path(expr) for expr in expressions):
