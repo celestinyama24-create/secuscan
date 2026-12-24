@@ -1244,6 +1244,15 @@ class _Visitor(ast.NodeVisitor):
         imported = self.imported_names.get(method, "")
         return imported in {"html.escape", "markupsafe.escape", "django.utils.html.escape"}
 
+    def _contains_unescaped_request_path(self, node: ast.AST) -> bool:
+        """Checks tainted leaves while honoring an escaping wrapper around each leaf."""
+        if self._is_html_escaped(node):
+            return False
+        children = list(ast.iter_child_nodes(node))
+        if not children:
+            return self._contains_request_path(node)
+        return any(self._contains_unescaped_request_path(child) for child in children)
+
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         func = node.func
         module, method = self._call_target(func)
@@ -1488,8 +1497,7 @@ class _Visitor(ast.NodeVisitor):
             )
             if (
                 response_body is not None
-                and self._contains_request_path(response_body)
-                and not self._is_html_escaped(response_body)
+                and self._contains_unescaped_request_path(response_body)
                 and not explicit_non_html
             ):
                 self._flag(
