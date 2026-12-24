@@ -1963,13 +1963,13 @@ class _Visitor(ast.NodeVisitor):
         # Désérialiseurs compatibles pickle : leurs formats peuvent exécuter du
         # code lors du chargement d'un contenu contrôlé par un tiers.
         unsafe_deserializers = {
-            ("pickle", {"load", "loads"}),
-            ("dill", {"load", "loads"}),
-            ("cloudpickle", {"load", "loads"}),
-            ("joblib", {"load"}),
-            ("shelve", {"open"}),
+            "pickle": {"load", "loads"},
+            "dill": {"load", "loads"},
+            "cloudpickle": {"load", "loads"},
+            "joblib": {"load"},
+            "shelve": {"open"},
         }
-        if any(module == library and method in methods for library, methods in unsafe_deserializers):
+        if module in unsafe_deserializers and method in unsafe_deserializers[module]:
             api = f"{module}.{method}()"
             self._flag(
                 node, "DESER-002", SEV_HIGH,
