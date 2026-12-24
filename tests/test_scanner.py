@@ -1643,3 +1643,25 @@ def test_does_not_flag_container_mutation_unrelated_to_dynamic_parameter(tmp_pat
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
+
+
+def test_detects_sql_injection_through_local_dictionary_return_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def make_queries(name):\n"
+        "    queries = {'search': f\"SELECT * FROM users WHERE name = '{name}'\"}\n"
+        "    return queries\n"
+        "cursor.execute(make_queries(user_input)['search'])\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_detects_sql_injection_through_container_passthrough_helper(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def passthrough(queries):\n"
+        "    return queries\n"
+        "queries = {'search': f\"SELECT * FROM users WHERE name = '{user_input}'\"}\n"
+        "cursor.execute(passthrough(queries)['search'])\n",
+    )
+    assert "SQLI-001" in findings
