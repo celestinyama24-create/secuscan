@@ -1770,3 +1770,49 @@ def test_does_not_flag_dynamic_query_builder_called_with_constant_value(tmp_path
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
+
+
+# Couverture des bibliothèques de désérialisation compatibles pickle.
+def test_detects_dill_load_alias(tmp_path):
+    findings = _scan(tmp_path, "from dill import load as restore\nrestore(stream)\n")
+    assert "DESER-002" in findings
+
+
+def test_detects_cloudpickle_loads(tmp_path):
+    findings = _scan(tmp_path, "import cloudpickle\ncloudpickle.loads(payload)\n")
+    assert "DESER-002" in findings
+
+
+def test_detects_joblib_load(tmp_path):
+    findings = _scan(tmp_path, "from joblib import load\nmodel = load(path)\n")
+    assert "DESER-002" in findings
+
+
+def test_detects_shelve_open(tmp_path):
+    findings = _scan(tmp_path, "import shelve\nstore = shelve.open(path)\n")
+    assert "DESER-002" in findings
+
+
+def test_detects_torch_load_without_explicit_weights_only(tmp_path):
+    findings = _scan(tmp_path, "import torch\nmodel = torch.load(path, map_location='cpu')\n")
+    assert "DESER-002" in findings
+
+
+def test_does_not_flag_torch_load_with_weights_only_true(tmp_path):
+    findings = _scan(tmp_path, "import torch\ntensors = torch.load(path, weights_only=True)\n")
+    assert "DESER-002" not in findings
+
+
+def test_detects_numpy_load_with_allow_pickle_true(tmp_path):
+    findings = _scan(tmp_path, "import numpy as np\nvalues = np.load(path, allow_pickle=True)\n")
+    assert "DESER-002" in findings
+
+
+def test_does_not_flag_numpy_load_with_allow_pickle_false(tmp_path):
+    findings = _scan(tmp_path, "import numpy as np\nvalues = np.load(path, allow_pickle=False)\n")
+    assert "DESER-002" not in findings
+
+
+def test_does_not_flag_json_deserialization(tmp_path):
+    findings = _scan(tmp_path, "import json\nvalue = json.load(stream)\n")
+    assert "DESER-002" not in findings
