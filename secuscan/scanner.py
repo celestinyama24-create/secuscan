@@ -284,6 +284,7 @@ class _Visitor(ast.NodeVisitor):
                                 kind = sql_probe.dynamic_sql_container_items.get(expression.id, {}).get(target.slice.value)
                                 if kind:
                                     container_items[target.slice.value] = kind
+                    container_items.update(sql_probe.dynamic_sql_container_items.get(expression.id, {}))
                 elif isinstance(expression, ast.Call):
                     if any(isinstance(item, ast.Name) and item.id == argument.arg for item in ast.walk(expression)):
                         container_items.update(sql_probe._container_sql_items(expression))
@@ -1539,6 +1540,48 @@ class _Visitor(ast.NodeVisitor):
         func = node.func
         module, method = self._call_target(func)
         self._analyze_instance_method(node)
+
+        # Suit les mutations explicites des dictionnaires qui stockent des fragments SQL.
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            container_name = func.value.id
+            if func.attr == "update":
+                updates: dict[str | int, ast.AST] = {}
+                if node.args:
+                    source = node.args[0]
+                    if isinstance(source, ast.Dict):
+                        for key, value in zip(source.keys, source.values):
+                            if isinstance(key, ast.Constant) and isinstance(key.value, (str, int)):
+                                updates[key.value] = value
+                    elif isinstance(source, ast.Name):
+                        updates.update({
+                            key: ast.Constant(value=None)
+                            for key in self.dynamic_sql_container_items.get(source.id, {})
+                        })
+                        for key in self.dynamic_sql_container_items.get(source.id, {}):
+                            updates[key] = source
+                for keyword in node.keywords:
+                    if keyword.arg is not None:
+                        updates[keyword.arg] = keyword.value
+                if updates:
+                    items = self.dynamic_sql_container_items.setdefault(container_name, {})
+                    for key, value in updates.items():
+                        kind = (
+                            self.dynamic_sql_container_items.get(value.id, {}).get(key)
+                            if isinstance(value, ast.Name) and value.id != container_name
+                            else self._dynamic_sql_kind(value)
+                        )
+                        if kind:
+                            items[key] = kind
+                        else:
+                            items.pop(key, None)
+            elif func.attr == "setdefault" and len(node.args) >= 1:
+                key_node = node.args[0]
+                if isinstance(key_node, ast.Constant) and isinstance(key_node.value, (str, int)):
+                    items = self.dynamic_sql_container_items.setdefault(container_name, {})
+                    if key_node.value not in items and len(node.args) >= 2:
+                        kind = self._dynamic_sql_kind(node.args[1])
+                        if kind:
+                            items[key_node.value] = kind
 
         # Une fonction locale peut transmettre un paramètre à un sink.
         # Le signal n'est propagé que si l'argument réel est lui-même contaminé.
