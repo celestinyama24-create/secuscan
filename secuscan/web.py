@@ -436,7 +436,7 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
             writer.writerow(safe_cell(scan.get(key, "")) for key in (
                 "id", "generated_at", "target", "risk_level", "total_findings"
             ))
-        response = Response("\\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8")
+        response = Response("\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8")
         response.headers["Content-Disposition"] = 'attachment; filename="secuscan-history.csv"'
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
