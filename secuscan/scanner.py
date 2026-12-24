@@ -40,8 +40,8 @@ class ScanResult:
 
 
 SQL_SINKS = {
-    "execute", "executemany", "executescript", "raw", "extra",
-    "query_db", "execute_query", "run_query",
+    "execute", "executemany", "executescript", "exec_driver_sql",
+    "raw", "extra", "query_db", "execute_query", "run_query",
 }
 DATABASE_URL_CREDENTIALS = re.compile(
     r"(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss)"
@@ -1433,9 +1433,17 @@ class _Visitor(ast.NodeVisitor):
                 "Appliquer werkzeug.utils.secure_filename() au nom, générer si possible un nom de stockage côté serveur et vérifier que le chemin final reste dans le répertoire autorisé.",
             )
 
-        if method in SQL_SINKS and node.args:
-            arg = node.args[0]
-            kind = self._dynamic_sql_kind(arg)
+        if method in SQL_SINKS:
+            # DB-API, SQLAlchemy and local wrappers do not all use the same
+            # parameter name for their SQL statement argument.
+            arg = node.args[0] if node.args else next(
+                (
+                    keyword.value for keyword in node.keywords
+                    if keyword.arg in {"sql", "query", "statement", "operation", "raw_query"}
+                ),
+                None,
+            )
+            kind = self._dynamic_sql_kind(arg) if arg is not None else None
             if kind == "f-string":
                 self._flag(
                     node, "SQLI-001", SEV_CRITICAL,
