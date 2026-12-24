@@ -1894,3 +1894,39 @@ def test_scans_jinja2_template_extensions(tmp_path):
         source.write_text("{% autoescape false %}{{ value }}{% endautoescape %}\n", encoding="utf-8")
         result = scan_directory(source)
         assert any(item.rule == "XSS-010" for item in result.findings), filename
+
+
+def test_detects_jinja_environment_with_autoescape_disabled(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from jinja2 import Environment as TemplateEnvironment\n"
+        "env = TemplateEnvironment(autoescape=False)\n",
+    )
+    assert "XSS-010" in findings
+
+
+def test_detects_jinja_sandbox_environment_with_autoescape_disabled(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from jinja2.sandbox import SandboxedEnvironment\n"
+        "env = SandboxedEnvironment(autoescape=False)\n",
+    )
+    assert "XSS-010" in findings
+
+
+def test_does_not_flag_jinja_environment_with_autoescape_enabled(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from jinja2 import Environment\n"
+        "env = Environment(autoescape=True)\n",
+    )
+    assert "XSS-010" not in findings
+
+
+def test_does_not_flag_jinja_environment_without_explicit_autoescape_setting(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from jinja2 import Environment\n"
+        "env = Environment()\n",
+    )
+    assert "XSS-010" not in findings
