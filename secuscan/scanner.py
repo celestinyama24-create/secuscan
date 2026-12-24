@@ -2096,12 +2096,17 @@ def scan_template_file(path: Path, result: ScanResult) -> None:
         content = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
+    unsafe_template_patterns = (
+        re.compile(r"\{\{.*\|\s*safe\b", re.IGNORECASE),
+        re.compile(r"\{%[-+]?\s*filter\s+safe\s*[-+]?%\}", re.IGNORECASE),
+        re.compile(r"\{%[-+]?\s*autoescape\s+false\s*[-+]?%\}", re.IGNORECASE),
+    )
     for line_number, line in enumerate(content.splitlines(), start=1):
-        if re.search(r"\{\{.*\|\s*safe\b", line):
+        if any(pattern.search(line) for pattern in unsafe_template_patterns):
             result.add(
                 str(path), line_number, "XSS-010", SEV_MEDIUM,
-                "Filtre |safe dans un template : le contenu n'est pas échappé (XSS possible).",
-                "Retirer |safe sauf si le contenu est du HTML de confiance déjà validé.",
+                "Le template désactive l'échappement HTML ou marque explicitement un contenu comme sûr (XSS possible).",
+                "Conserver l'auto-échappement et retirer |safe / le filtre safe, sauf pour du HTML de confiance assaini avec une bibliothèque adaptée.",
             )
 
 
