@@ -41,3 +41,37 @@ def test_export_pdf_adds_extension_when_missing(tmp_path):
 
     assert output == Path(tmp_path / "rapport.pdf")
     assert output.exists()
+
+
+def test_export_pdf_includes_client_and_engagement_metadata(tmp_path, monkeypatch):
+    from secuscan import report_pdf
+
+    captured_text = []
+
+    def capture_build(self, story, **kwargs):
+        def collect(item):
+            if hasattr(item, "getPlainText"):
+                captured_text.append(item.getPlainText())
+            for row in getattr(item, "_cellvalues", []):
+                for cell in row:
+                    collect(cell)
+
+        for element in story:
+            collect(element)
+
+    monkeypatch.setattr(report_pdf.SimpleDocTemplate, "build", capture_build)
+    export_pdf(
+        {
+            "language": "en",
+            "target": "demo",
+            "engagement": {"client": "ACME Client", "reference": "AUD-2026-014"},
+            "summary": {"by_severity": {}},
+            "findings": [],
+        },
+        str(tmp_path / "engagement.pdf"),
+    )
+
+    assert "Client" in captured_text
+    assert "ACME Client" in captured_text
+    assert "Engagement reference" in captured_text
+    assert "AUD-2026-014" in captured_text
