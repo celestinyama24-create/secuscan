@@ -1235,8 +1235,11 @@ class _Visitor(ast.NodeVisitor):
                 canonical = self._canonical_instance(item.value.id)
                 if item.attr in self.instance_path_attrs.get(canonical, set()):
                     return True
-            if isinstance(item, ast.Attribute) and item.attr in request_fields and isinstance(item.value, ast.Name) and item.value.id == "request":
-                return True
+            if isinstance(item, ast.Attribute) and item.attr in request_fields and isinstance(item.value, ast.Name):
+                request_name = item.value.id
+                imported_request = self.imported_names.get(request_name)
+                if request_name == "request" or imported_request == "flask.request":
+                    return True
             if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
                 target = item.func.id
                 if target in seen:
