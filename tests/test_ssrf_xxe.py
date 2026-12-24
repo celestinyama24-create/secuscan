@@ -281,6 +281,43 @@ def test_diamond_inheritance_finds_http_client_from_shared_ancestor(tmp_path):
 
 
 
+def test_inherited_constructor_from_secondary_base_follows_c3_mro(tmp_path):
+    source = (
+        "from flask import request\\n"
+        "import requests\\n"
+        "class FirstBase:\\n"
+        "    pass\\n"
+        "class ConstructorBase:\\n"
+        "    def __init__(self, url):\\n"
+        "        self.url = url\\n"
+        "    def fetch(self):\\n"
+        "        requests.get(self.url)\\n"
+        "class CombinedClient(FirstBase, ConstructorBase):\\n"
+        "    pass\\n"
+        "CombinedClient(request.args.get('url')).fetch()\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_super_constructor_from_secondary_mro_base_preserves_taint(tmp_path):
+    source = (
+        "from flask import request\\n"
+        "import requests\\n"
+        "class FirstBase:\\n"
+        "    pass\\n"
+        "class ConstructorBase:\\n"
+        "    def __init__(self, url):\\n"
+        "        self.url = url\\n"
+        "    def fetch(self):\\n"
+        "        requests.get(self.url)\\n"
+        "class CombinedClient(FirstBase, ConstructorBase):\\n"
+        "    def __init__(self, endpoint):\\n"
+        "        super().__init__(endpoint)\\n"
+        "CombinedClient(request.args.get('url')).fetch()\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
 def test_inherited_method_resolution_follows_c3_mro_not_depth_first_search():
     import ast
 
