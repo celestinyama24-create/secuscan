@@ -1960,13 +1960,49 @@ class _Visitor(ast.NodeVisitor):
                     "Utiliser yaml.safe_load() ou yaml.load(..., Loader=yaml.SafeLoader).",
                 )
 
-        if module == "pickle" and method in {"load", "loads"}:
-            api = f"pickle.{method}()"
+        # Désérialiseurs compatibles pickle : leurs formats peuvent exécuter du
+        # code lors du chargement d'un contenu contrôlé par un tiers.
+        unsafe_deserializers = {
+            ("pickle", {"load", "loads"}),
+            ("dill", {"load", "loads"}),
+            ("cloudpickle", {"load", "loads"}),
+            ("joblib", {"load"}),
+            ("shelve", {"open"}),
+        }
+        if any(module == library and method in methods for library, methods in unsafe_deserializers):
+            api = f"{module}.{method}()"
             self._flag(
                 node, "DESER-002", SEV_HIGH,
-                f"{api} sur des données non fiables : exécution de code possible.",
-                "Préférer JSON pour les données entrantes ; réserver pickle aux données de confiance.",
+                f"{api} charge un format de sérialisation non sûr : un fichier ou flux malveillant peut provoquer l'exécution de code.",
+                "Ne charger que des données provenant d'une source de confiance ; préférer JSON ou un format de données sans exécution d'objets.",
             )
+
+        # PyTorch : weights_only=True limite le chargement aux tenseurs et types
+        # autorisés. Sans cette option, le comportement dépend de la version.
+        if module == "torch" and method == "load":
+            weights_only = next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "weights_only"),
+                None,
+            )
+            if not (isinstance(weights_only, ast.Constant) and weights_only.value is True):
+                self._flag(
+                    node, "DESER-002", SEV_HIGH,
+                    "torch.load() peut désérialiser des objets Python et exécuter du code lorsque weights_only n'est pas activé explicitement.",
+                    "Utiliser torch.load(..., weights_only=True) lorsque le format du modèle le permet et ne charger que des fichiers de confiance.",
+                )
+
+        # NumPy autorise le pickle uniquement lorsque allow_pickle=True est activé.
+        if module == "numpy" and method == "load":
+            allow_pickle = next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "allow_pickle"),
+                None,
+            )
+            if isinstance(allow_pickle, ast.Constant) and allow_pickle.value is True:
+                self._flag(
+                    node, "DESER-002", SEV_HIGH,
+                    "numpy.load(..., allow_pickle=True) active le chargement d'objets pickle non sûrs.",
+                    "Utiliser allow_pickle=False et ne charger que des tableaux provenant de sources de confiance.",
+                )
 
         for kw in node.keywords:
             if (
