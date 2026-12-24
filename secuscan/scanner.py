@@ -548,24 +548,40 @@ class _Visitor(ast.NodeVisitor):
                 else:
                     self.static_template_names.discard(name)
                     self.unsafe_template_names.discard(name)
-            if isinstance(node.target, ast.Attribute) and isinstance(node.target.value, ast.Name) and node.target.value.id in {"self", "cls"}:
-                if self._contains_request_path(node.value):
-                    self.untrusted_self_attrs.add(node.target.attr)
+            if isinstance(node.target, ast.Attribute) and isinstance(node.target.value, ast.Name):
+                receiver = node.target.value.id
+                if receiver in {"self", "cls"}:
+                    if self._contains_request_path(node.value):
+                        self.untrusted_self_attrs.add(node.target.attr)
+                    else:
+                        self.untrusted_self_attrs.discard(node.target.attr)
+                    kind = self._dynamic_sql_kind(node.value)
+                    if kind:
+                        self.dynamic_sql_self_attrs[node.target.attr] = kind
+                    else:
+                        self.dynamic_sql_self_attrs.pop(node.target.attr, None)
                 else:
-                    self.untrusted_self_attrs.discard(node.target.attr)
-                kind = self._dynamic_sql_kind(node.value)
-                if kind:
-                    self.dynamic_sql_self_attrs[node.target.attr] = kind
-                else:
-                    self.dynamic_sql_self_attrs.pop(node.target.attr, None)
-                client_type = self._http_client_type(node.value)
-                if not client_type and isinstance(node.value, ast.Attribute):
-                    client_type = self.http_client_attrs.get(ast.unparse(node.value))
-                attribute_key = ast.unparse(node.target)
-                if client_type:
-                    self.http_client_attrs[attribute_key] = client_type
-                else:
-                    self.http_client_attrs.pop(attribute_key, None)
+                    canonical = self._canonical_instance(receiver)
+                    if canonical in self.instance_classes:
+                        if self._contains_request_path(node.value):
+                            self.instance_path_attrs.setdefault(canonical, set()).add(node.target.attr)
+                        else:
+                            self.instance_path_attrs.setdefault(canonical, set()).discard(node.target.attr)
+                        kind = self._dynamic_sql_kind(node.value)
+                        sql_attrs = self.instance_sql_attrs.setdefault(canonical, {})
+                        if kind:
+                            sql_attrs[node.target.attr] = kind
+                        else:
+                            sql_attrs.pop(node.target.attr, None)
+                if receiver in {"self", "cls"}:
+                    client_type = self._http_client_type(node.value)
+                    if not client_type and isinstance(node.value, ast.Attribute):
+                        client_type = self.http_client_attrs.get(ast.unparse(node.value))
+                    attribute_key = ast.unparse(node.target)
+                    if client_type:
+                        self.http_client_attrs[attribute_key] = client_type
+                    else:
+                        self.http_client_attrs.pop(attribute_key, None)
             self._check_secret_assignment(node.target, node.value, node)
             self._check_debug_assignment(node.target, node.value, node)
         self.generic_visit(node)
