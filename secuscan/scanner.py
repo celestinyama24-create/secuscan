@@ -465,7 +465,8 @@ class _Visitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
-        kind = self._dynamic_sql_kind(node.value)
+        value_container_items = self._container_sql_items(node.value)
+        kind = None if isinstance(node.value, (ast.Dict, ast.List, ast.Tuple)) or value_container_items else self._dynamic_sql_kind(node.value)
         is_untrusted_path = self._contains_request_path(node.value)
         is_tainted_pathlib_path = is_untrusted_path and self._is_pathlib_constructor(node.value)
         is_upload_file = self._contains_uploaded_file(node.value)
@@ -531,7 +532,7 @@ class _Visitor(ast.NodeVisitor):
                     self.known_sql_container_keys[target.id] = set(range(len(node.value.elts)))
                 else:
                     self.known_sql_container_keys.pop(target.id, None)
-                container_items = self._container_sql_items(node.value)
+                container_items = value_container_items
                 if container_items:
                     self.dynamic_sql_container_items[target.id] = container_items
                 else:
@@ -611,12 +612,12 @@ class _Visitor(ast.NodeVisitor):
         if node.value is not None:
             if isinstance(node.target, ast.Name):
                 name = node.target.id
-                kind = self._dynamic_sql_kind(node.value)
+                container_items = self._container_sql_items(node.value)
+                kind = None if isinstance(node.value, (ast.Dict, ast.List, ast.Tuple)) or container_items else self._dynamic_sql_kind(node.value)
                 if kind:
                     self.dynamic_sql_names[name] = kind
                 else:
                     self.dynamic_sql_names.pop(name, None)
-                container_items = self._container_sql_items(node.value)
                 if container_items:
                     self.dynamic_sql_container_items[name] = container_items
                 else:
@@ -1396,6 +1397,8 @@ class _Visitor(ast.NodeVisitor):
                     argument = item.args[index] if index < len(item.args) else None
                     if argument is None:
                         argument = next((kw.value for kw in item.keywords if kw.arg == summary["name"]), None)
+                    if isinstance(argument, (ast.Dict, ast.List, ast.Tuple)) and not self._container_sql_items(argument):
+                        continue
                     if not isinstance(argument, ast.Constant):
                         return summary.get("sql_kind", "concaténation/formatage")
         return "concaténation/formatage" if self._contains_dynamic_sql(node) else None
