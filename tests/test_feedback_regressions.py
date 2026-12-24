@@ -54,8 +54,7 @@ def test_detects_lxml_xxe_options_in_parser_call(tmp_path):
     assert "XXE-001" in _rules(
         tmp_path,
         "from lxml import etree\n"
-        "parser = etree.XMLParser(resolve_entities=True)\n"
-        "etree.fromstring(untrusted_xml, parser=parser)\n",
+        "etree.fromstring(untrusted_xml, parser=etree.XMLParser(resolve_entities=True))\n",
     )
 
 
