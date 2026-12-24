@@ -1543,3 +1543,26 @@ def test_does_not_flag_parameterized_instance_attribute_assigned_in_both_branche
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
+
+def test_detects_sql_injection_through_dictionary_item(tmp_path):
+    findings = _scan(tmp_path, "def run(user_input):\n    queries = {'search': f\"SELECT * FROM users WHERE name = '{user_input}'\"}\n    cursor.execute(queries['search'])\n")
+    assert "SQLI-001" in findings
+
+
+def test_does_not_flag_parameterized_sql_stored_in_dictionary(tmp_path):
+    findings = _scan(tmp_path, "def run(user_input):\n    queries = {'search': 'SELECT * FROM users WHERE name = ?'}\n    cursor.execute(queries['search'], (user_input,))\n")
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
+
+
+def test_detects_sql_injection_through_list_item_and_alias(tmp_path):
+    findings = _scan(tmp_path, "def run(user_input):\n    queries = [f\"SELECT * FROM users WHERE name = '{user_input}'\"]\n    alias = queries\n    cursor.execute(alias[0])\n")
+    assert "SQLI-001" in findings
+
+
+def test_reassignment_clears_dynamic_dictionary_item(tmp_path):
+    findings = _scan(tmp_path, "def run(user_input):\n    queries = {'search': f\"SELECT * FROM users WHERE name = '{user_input}'\"}\n    queries = {'search': 'SELECT * FROM users WHERE name = ?'}\n    cursor.execute(queries['search'], (user_input,))\n")
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
+
+
