@@ -1657,7 +1657,7 @@ class _Visitor(ast.NodeVisitor):
             is_http_sink = True
             url_index = 1 if method == "request" else 0
             url_expression = node.args[url_index] if len(node.args) > url_index else None
-        elif module == "urllib.request" and method == "urlopen":
+        elif module == "urllib.request" and method in {"urlopen", "urlretrieve"}:
             is_http_sink = True
             url_expression = node.args[0] if node.args else None
         elif module == "aiohttp" and method in {"request", "get", "post", "put", "patch", "delete", "head", "options"}:
