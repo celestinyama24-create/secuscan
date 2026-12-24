@@ -1302,21 +1302,22 @@ def test_does_not_flag_parameterized_query_returned_through_helpers(tmp_path):
     assert "SQLI-002" not in findings
 
 
+
 def test_detects_sql_injection_through_local_query_aliases_across_helpers(tmp_path):
     findings = _scan(
         tmp_path,
-        "def build_query(value):\\n"
-        "    statement = f\\\"SELECT * FROM users WHERE name = '{value}'\\\"\\n"
-        "    return statement\\n"
-        "\\n"
-        "def forward_query(value):\\n"
-        "    query = build_query(value)\\n"
-        "    statement = query\\n"
-        "    return statement\\n"
-        "\\n"
-        "def run(user_input):\\n"
-        "    sql = forward_query(user_input)\\n"
-        "    cursor.execute(sql)\\n",
+        "def build_query(value):\n"
+        "    statement = f\"SELECT * FROM users WHERE name = '{value}'\"\n"
+        "    return statement\n"
+        "\n"
+        "def forward_query(value):\n"
+        "    query = build_query(value)\n"
+        "    statement = query\n"
+        "    return statement\n"
+        "\n"
+        "def run(user_input):\n"
+        "    sql = forward_query(user_input)\n"
+        "    cursor.execute(sql)\n",
     )
     assert "SQLI-001" in findings
 
@@ -1324,15 +1325,15 @@ def test_detects_sql_injection_through_local_query_aliases_across_helpers(tmp_pa
 def test_detects_sql_injection_when_both_conditional_branches_build_dynamic_sql(tmp_path):
     findings = _scan(
         tmp_path,
-        "def build_query(value, use_prefix):\\n"
-        "    if use_prefix:\\n"
-        "        query = f\\\"SELECT * FROM users WHERE name = '{value}'\\\"\\n"
-        "    else:\\n"
-        "        query = \\\"SELECT * FROM users WHERE name = '%s'\\\" % value\\n"
-        "    return query\\n"
-        "\\n"
-        "def run(user_input):\\n"
-        "    cursor.execute(build_query(user_input, True))\\n",
+        "def build_query(value, use_prefix):\n"
+        "    if use_prefix:\n"
+        "        query = f\"SELECT * FROM users WHERE name = '{value}'\"\n"
+        "    else:\n"
+        "        query = \"SELECT * FROM users WHERE name = '%s'\" % value\n"
+        "    return query\n"
+        "\n"
+        "def run(user_input):\n"
+        "    cursor.execute(build_query(user_input, True))\n",
     )
     assert {"SQLI-001", "SQLI-002"} & findings.keys()
 
@@ -1340,17 +1341,17 @@ def test_detects_sql_injection_when_both_conditional_branches_build_dynamic_sql(
 def test_does_not_flag_static_parameterized_query_through_local_aliases_and_branches(tmp_path):
     findings = _scan(
         tmp_path,
-        "def build_query(use_prefix):\\n"
-        "    if use_prefix:\\n"
-        "        query = \\\"SELECT * FROM users WHERE name = ?\\\"\\n"
-        "    else:\\n"
-        "        query = \\\"SELECT * FROM users WHERE email = ?\\\"\\n"
-        "    statement = query\\n"
-        "    return statement\\n"
-        "\\n"
-        "def run(user_input):\\n"
-        "    sql = build_query(True)\\n"
-        "    cursor.execute(sql, (user_input,))\\n",
+        "def build_query(use_prefix):\n"
+        "    if use_prefix:\n"
+        "        query = \"SELECT * FROM users WHERE name = ?\"\n"
+        "    else:\n"
+        "        query = \"SELECT * FROM users WHERE email = ?\"\n"
+        "    statement = query\n"
+        "    return statement\n"
+        "\n"
+        "def run(user_input):\n"
+        "    sql = build_query(True)\n"
+        "    cursor.execute(sql, (user_input,))\n",
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
