@@ -1823,7 +1823,7 @@ def test_detects_request_path_in_starlette_fileresponse(tmp_path):
         tmp_path,
         "from flask import request\n"
         "from starlette.responses import FileResponse\n"
-        "return FileResponse(path=request.args.get('file'))\n",
+        "response = FileResponse(path=request.args.get('file'))\n",
     )
     assert "PATH-001" in findings
 
@@ -1832,7 +1832,7 @@ def test_does_not_flag_constant_starlette_fileresponse_path(tmp_path):
     findings = _scan(
         tmp_path,
         "from starlette.responses import FileResponse\n"
-        "return FileResponse(path='/srv/public/manual.pdf')\n",
+        "response = FileResponse(path='/srv/public/manual.pdf')\n",
     )
     assert "PATH-001" not in findings
 
