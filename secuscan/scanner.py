@@ -231,6 +231,10 @@ class _Visitor(ast.NodeVisitor):
             path_tainted = any(path_probe._contains_request_path(expr) for expr in expressions)
             sql_tainted = any(sql_probe._contains_dynamic_sql(expr) for expr in expressions)
             container_items: dict[str | int, str] = {}
+            container_passthrough = any(
+                isinstance(expression, ast.Name) and expression.id == argument.arg
+                for expression in expressions
+            )
             for expression in expressions:
                 if isinstance(expression, ast.Dict):
                     for key, value in zip(expression.keys, expression.values):
@@ -259,14 +263,23 @@ class _Visitor(ast.NodeVisitor):
                             elif isinstance(candidate, (ast.AnnAssign, ast.AugAssign)):
                                 value = candidate.value
                                 target = candidate.target if isinstance(candidate.target, ast.Subscript) else None
+                            depends_on_parameter = value is not None and any(
+                                isinstance(item, ast.Name) and item.id == argument.arg
+                                for item in ast.walk(value)
+                            )
                             if (
+                                isinstance(target, ast.Name)
+                                and target.id == expression.id
+                                and depends_on_parameter
+                            ):
+                                container_items.update(sql_probe.dynamic_sql_container_items.get(expression.id, {}))
+                            elif (
                                 isinstance(target, ast.Subscript)
                                 and isinstance(target.value, ast.Name)
                                 and target.value.id == expression.id
                                 and isinstance(target.slice, ast.Constant)
                                 and isinstance(target.slice.value, (str, int))
-                                and value is not None
-                                and any(isinstance(item, ast.Name) and item.id == argument.arg for item in ast.walk(value))
+                                and depends_on_parameter
                             ):
                                 kind = sql_probe.dynamic_sql_container_items.get(expression.id, {}).get(target.slice.value)
                                 if kind:
@@ -284,7 +297,7 @@ class _Visitor(ast.NodeVisitor):
                 )
                 for expr in expressions
             )
-            if path_tainted or sql_tainted or container_items:
+            if path_tainted or sql_tainted or container_items or container_passthrough:
                 sql_kind = "f-string" if (
                     any(isinstance(item, ast.JoinedStr) or (isinstance(item, ast.Name) and sql_probe.dynamic_sql_names.get(item.id) == "f-string") for expr in expressions for item in ast.walk(expr))
                     or any(
@@ -293,7 +306,7 @@ class _Visitor(ast.NodeVisitor):
                         for expr in expressions for item in ast.walk(expr)
                     )
                 ) else "concaténation/formatage"
-                summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted, "sql_constructed": sql_constructed, "sql_kind": sql_kind, "container_items": container_items})
+                summaries.append({"index": index, "name": argument.arg, "path_tainted": path_tainted, "sql_tainted": sql_tainted, "sql_constructed": sql_constructed, "sql_kind": sql_kind, "container_items": container_items, "container_passthrough": container_passthrough})
         direct = _Visitor(self.filename, ScanResult())
         direct.module_aliases = self.module_aliases.copy()
         direct.imported_names = self.imported_names.copy()
@@ -1227,6 +1240,15 @@ class _Visitor(ast.NodeVisitor):
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             for summary in self.function_return_summaries.get(node.func.id, []):
                 returned_items = summary.get("container_items", {})
+                if summary.get("container_passthrough"):
+                    index = summary.get("index")
+                    parameter_name = summary.get("name")
+                    argument = node.args[index] if isinstance(index, int) and index < len(node.args) else None
+                    if argument is None and parameter_name:
+                        argument = next((kw.value for kw in node.keywords if kw.arg == parameter_name), None)
+                    if argument is not None:
+                        items.update(self._container_sql_items(argument))
+                    continue
                 if not returned_items:
                     continue
                 index = summary.get("index")
