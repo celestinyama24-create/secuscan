@@ -115,3 +115,39 @@ def test_load_history_rejects_malformed_report_structure(tmp_path, summary, find
 
     with pytest.raises(ValueError, match="rapport SecuScan valide"):
         load_history("malformed", tmp_path)
+
+
+
+@pytest.mark.parametrize("finding", [
+    {"file": "app.py", "line": "12", "rule": "SQLI-001", "severity": "critique", "message": "Issue", "fix": "Fix"},
+    {"file": "app.py", "line": -1, "rule": "SQLI-001", "severity": "critique", "message": "Issue", "fix": "Fix"},
+    {"file": "app.py", "line": 12, "rule": "SQLI-001", "severity": "critique", "message": None, "fix": "Fix"},
+    {"file": "app.py", "line": 12, "rule": "SQLI-001", "severity": "critique", "message": "Issue", "fix": []},
+])
+def test_load_history_rejects_malformed_finding_fields(tmp_path, finding):
+    report = {
+        "tool": "secuscan",
+        "summary": {"total_findings": 1, "risk_level": "critique"},
+        "findings": [finding],
+    }
+    (tmp_path / "malformed-finding.json").write_text(
+        json.dumps(report), encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match="rapport SecuScan valide"):
+        load_history("malformed-finding", tmp_path)
+
+
+def test_load_history_accepts_complete_finding_fields(tmp_path):
+    report = sample_report()
+    report["findings"] = [{
+        "file": "app.py",
+        "line": 12,
+        "rule": "SQLI-001",
+        "severity": "critique",
+        "message": "Injection SQL",
+        "fix": "Use parameterized queries.",
+    }]
+    scan_id = save_report(report, tmp_path)
+
+    assert load_history(scan_id, tmp_path)["findings"][0]["rule"] == "SQLI-001"
