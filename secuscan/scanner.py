@@ -232,7 +232,48 @@ class _Visitor(ast.NodeVisitor):
             sql_tainted = any(sql_probe._contains_dynamic_sql(expr) for expr in expressions)
             container_items: dict[str | int, str] = {}
             for expression in expressions:
-                container_items.update(sql_probe._container_sql_items(expression))
+                if isinstance(expression, ast.Dict):
+                    for key, value in zip(expression.keys, expression.values):
+                        if (
+                            isinstance(key, ast.Constant)
+                            and isinstance(key.value, (str, int))
+                            and any(isinstance(item, ast.Name) and item.id == argument.arg for item in ast.walk(value))
+                        ):
+                            kind = sql_probe._dynamic_sql_kind(value)
+                            if kind:
+                                container_items[key.value] = kind
+                elif isinstance(expression, (ast.List, ast.Tuple)):
+                    for item_index, value in enumerate(expression.elts):
+                        if any(isinstance(item, ast.Name) and item.id == argument.arg for item in ast.walk(value)):
+                            kind = sql_probe._dynamic_sql_kind(value)
+                            if kind:
+                                container_items[item_index] = kind
+                elif isinstance(expression, ast.Name):
+                    for statement in node.body:
+                        for candidate in ast.walk(statement):
+                            target = None
+                            value = None
+                            if isinstance(candidate, ast.Assign):
+                                value = candidate.value
+                                target = next((item for item in candidate.targets if isinstance(item, ast.Subscript)), None)
+                            elif isinstance(candidate, (ast.AnnAssign, ast.AugAssign)):
+                                value = candidate.value
+                                target = candidate.target if isinstance(candidate.target, ast.Subscript) else None
+                            if (
+                                isinstance(target, ast.Subscript)
+                                and isinstance(target.value, ast.Name)
+                                and target.value.id == expression.id
+                                and isinstance(target.slice, ast.Constant)
+                                and isinstance(target.slice.value, (str, int))
+                                and value is not None
+                                and any(isinstance(item, ast.Name) and item.id == argument.arg for item in ast.walk(value))
+                            ):
+                                kind = sql_probe.dynamic_sql_container_items.get(expression.id, {}).get(target.slice.value)
+                                if kind:
+                                    container_items[target.slice.value] = kind
+                elif isinstance(expression, ast.Call):
+                    if any(isinstance(item, ast.Name) and item.id == argument.arg for item in ast.walk(expression)):
+                        container_items.update(sql_probe._container_sql_items(expression))
             sql_constructed = bool(container_items) or any(
                 _sql_expression_kind(expr) is not None
                 or any(
