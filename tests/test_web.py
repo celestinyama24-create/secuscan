@@ -359,3 +359,24 @@ def test_dashboard_sets_security_and_no_store_headers(tmp_path):
         assert response.headers["Permissions-Policy"] == (
             "camera=(), microphone=(), geolocation=()"
         )
+
+
+
+def test_dashboard_rejects_untrusted_host_headers(tmp_path):
+    client = create_app(tmp_path).test_client()
+
+    rejected = client.get("/", headers={"Host": "evil.com"})
+    accepted_localhost = client.get("/", headers={"Host": "localhost:5000"})
+    accepted_loopback = client.get("/", headers={"Host": "127.0.0.1:5000"})
+
+    assert rejected.status_code == 400
+    assert accepted_localhost.status_code == 200
+    assert accepted_loopback.status_code == 200
+
+
+def test_dashboard_csv_declares_utf8_charset_only_once(tmp_path):
+    response = create_app(tmp_path).test_client().get("/export.csv")
+
+    assert response.status_code == 200
+    assert response.headers["Content-Type"] == "text/csv; charset=utf-8"
+    assert response.headers["Content-Type"].count("charset=") == 1

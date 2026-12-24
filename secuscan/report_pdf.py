@@ -58,6 +58,11 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
         [para(translate("report.version", language)), para(report.get("version", "-"))],
         [para(translate("report.schema_version", language)), para(report.get("schema_version", "-"))],
     ]
+    engagement = report.get("engagement") or {}
+    if engagement.get("client"):
+        metadata.append([para(translate("report.client", language)), para(engagement["client"])])
+    if engagement.get("reference"):
+        metadata.append([para(translate("report.engagement", language)), para(engagement["reference"])])
     metadata_table = Table(metadata, colWidths=[48 * mm, 112 * mm], hAlign="LEFT")
     metadata_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF0F6")),

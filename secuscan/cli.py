@@ -67,7 +67,7 @@ def _print_history(history_dir: Path, language: str = "en") -> None:
         print("    " + translate("cli.history_target", language, target=entry["target"]))
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def _main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="secuscan",
         description="Analyseur statique de sécurité pour applications web Python (Django / Flask).",
@@ -168,24 +168,33 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.error("Indiquez un fichier ou répertoire à analyser.")
     root = Path(args.path)
     if not root.exists():
-        parser.error(f"Chemin introuvable : {root}")
+        parser.error(translate("cli.path_not_found", args.language, path=root))
     if not root.is_file() and not root.is_dir():
-        parser.error(f"Chemin non pris en charge : {root}")
+        parser.error(translate("cli.path_unsupported", args.language, path=root))
 
     result = scan_directory(root)
 
+    dependency_audit_status = None
     if args.dependencies:
         requirement_files = find_requirement_files(root)
         locked_projects = find_locked_project_dirs(root)
-        if not requirement_files and not locked_projects:
-            print("Aucun fichier de dépendances pris en charge trouvé ; audit ignoré.", file=sys.stderr)
+        dependency_file_count = len(requirement_files) + len(locked_projects)
+        if not dependency_file_count:
+            dependency_audit_status = {"status": "not_run", "reason": "no_supported_files"}
+            print(translate("cli.dependencies_no_files", args.language), file=sys.stderr)
         else:
             try:
                 dependency_result = scan_dependencies(root)
             except DependencyAuditError as exc:
-                print(f"Erreur d'audit des dépendances : {exc}", file=sys.stderr)
-                return EXIT_ERROR
-            result.findings.extend(dependency_result.findings)
+                if str(exc) in {"pip-audit-unavailable", "pip-audit n'est pas installé"}:
+                    dependency_audit_status = {"status": "not_run", "reason": "pip_audit_unavailable"}
+                    print(translate("cli.dependencies_unavailable", args.language), file=sys.stderr)
+                else:
+                    print(translate("cli.dependencies_error", args.language, error=exc), file=sys.stderr)
+                    return EXIT_ERROR
+            else:
+                result.findings.extend(dependency_result.findings)
+                dependency_audit_status = {"status": "completed", "files_checked": dependency_file_count}
 
     fixed_keys: list = []
     if args.baseline:
@@ -193,12 +202,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             baseline_keys = load_baseline(args.baseline)
         except (OSError, ValueError) as exc:
-            print(f"Erreur de ligne de base : {exc}", file=sys.stderr)
+            print(translate("cli.baseline_error", args.language, error=exc), file=sys.stderr)
             return EXIT_ERROR
         new_findings, fixed_keys = diff_findings(result.findings, baseline_keys)
         result.findings = new_findings
 
     payload = build_report(result, target=str(root), client=args.client, engagement=args.engagement, language=args.language)
+    if dependency_audit_status is not None:
+        payload["dependency_audit"] = dependency_audit_status
     if args.baseline:
         payload["baseline"] = {
             "reference": str(args.baseline),
@@ -266,5 +277,25 @@ def main(argv: Optional[List[str]] = None) -> int:
     return EXIT_FINDINGS if should_fail else EXIT_CLEAN
 
 
+def main(argv: Optional[List[str]] = None) -> int:
+    """Run the CLI while treating an early-closed stdout pipe as normal."""
+    try:
+        return _main(argv)
+    except BrokenPipeError:
+        try:
+            sys.stdout.close()
+        except OSError:
+            pass
+        return EXIT_CLEAN
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except BrokenPipeError:
+        # Pipelines may intentionally close stdout early.
+        try:
+            sys.stdout.close()
+        except OSError:
+            pass
+        sys.exit(EXIT_CLEAN)

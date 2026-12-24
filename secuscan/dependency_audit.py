@@ -60,9 +60,7 @@ def _run_pip_audit(command: list[str], source: Path, timeout: int) -> dict:
             command, capture_output=True, text=True, timeout=timeout, check=False
         )
     except FileNotFoundError as exc:
-        raise DependencyAuditError(
-            "pip-audit n'est pas installé. Installez SecuScan avec : pip install '.[security]'."
-        ) from exc
+        raise DependencyAuditError("pip-audit-unavailable") from exc
     except subprocess.TimeoutExpired as exc:
         raise DependencyAuditError(
             f"L'audit des dépendances a dépassé {timeout} secondes : {source}"
@@ -71,6 +69,8 @@ def _run_pip_audit(command: list[str], source: Path, timeout: int) -> dict:
     # pip-audit renvoie 1 lorsqu'il trouve des vulnérabilités ; son JSON reste exploitable.
     if completed.returncode not in (0, 1):
         detail = (completed.stderr or completed.stdout or "Erreur inconnue").strip()
+        if "No module named pip_audit" in detail or "No module named 'pip_audit'" in detail:
+            raise DependencyAuditError("pip-audit-unavailable")
         raise DependencyAuditError(f"pip-audit a échoué pour {source} : {detail}")
     try:
         payload = json.loads(completed.stdout or "{}")

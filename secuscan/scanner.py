@@ -56,7 +56,7 @@ def _has_database_url_credentials(value: str) -> bool:
 
 
 SECRET_NAMES = re.compile(
-    r"^(password|passwd|db_password|database_password|secret|secret_key|secret_cookie_key|cookie_secret|csrf_secret|oauth_secret|client_secret|jwt_secret|"
+    r"^(password|passwd|admin_password|admin_secret|db_password|database_password|secret|secret_key|secret_cookie_key|cookie_secret|csrf_secret|oauth_secret|client_secret|jwt_secret|"
     r"api[_-]?key|apikey|access_key|aws_secret_access_key|secret_access_key|"
     r"access_token|auth_token|refresh_token|bearer_token|private[_-]?key|"
     r"signing_key|encryption_key|session_key)$",
@@ -294,11 +294,19 @@ class _Visitor(ast.NodeVisitor):
                 return module, member
             return None, func.id
         if isinstance(func, ast.Attribute):
-            if isinstance(func.value, ast.Name):
-                module = self.module_aliases.get(func.value.id, func.value.id)
+            dotted = ast.unparse(func.value)
+            parts = dotted.split(".")
+            root = parts[0]
+            if root in self.imported_names:
+                module = self.imported_names[root]
+                if len(parts) > 1:
+                    module += "." + ".".join(parts[1:])
                 return module, func.attr
-            # Les API Django ORM sont souvent imbriquées : Model.objects.raw(...).
-            return None, func.attr
+            mapped_root = self.module_aliases.get(root, root)
+            module = mapped_root if mapped_root == dotted else mapped_root + (
+                "." + ".".join(parts[1:]) if len(parts) > 1 else ""
+            )
+            return module, func.attr
         return None, None
 
     def _http_client_type(self, expression: ast.AST) -> str | None:
@@ -321,7 +329,11 @@ class _Visitor(ast.NodeVisitor):
 
     def _check_secret_assignment(self, target: ast.AST, value: ast.AST, node: ast.AST) -> None:
         name = target.id if isinstance(target, ast.Name) else (
-            target.attr if isinstance(target, ast.Attribute) else None
+            target.attr if isinstance(target, ast.Attribute) else (
+                target.slice.value if isinstance(target, ast.Subscript)
+                and isinstance(target.slice, ast.Constant)
+                and isinstance(target.slice.value, str) else None
+            )
         )
         if name and SECRET_NAMES.fullmatch(name) and isinstance(value, ast.Constant):
             secret_value = value.value
@@ -1266,6 +1278,7 @@ class _Visitor(ast.NodeVisitor):
             isinstance(node.func, ast.Name) and module is None and method == "open"
         )
         is_os_open = module == "os" and method == "open"
+        is_send_file = module in {"flask", "werkzeug"} and method == "send_file"
         is_pathlib_method = False
         if isinstance(node.func, ast.Attribute) and node.func.attr in {
             "open", "read_text", "read_bytes", "write_text", "write_bytes"
@@ -1284,7 +1297,7 @@ class _Visitor(ast.NodeVisitor):
                 and receiver.func.attr == "Path"
             ):
                 is_pathlib_method = True
-        if not (is_builtin_open or is_os_open or is_pathlib_method):
+        if not (is_builtin_open or is_os_open or is_send_file or is_pathlib_method):
             return
         expressions = list(node.args[:1])
         if isinstance(node.func, ast.Attribute):
@@ -1554,6 +1567,21 @@ class _Visitor(ast.NodeVisitor):
                     "Désactiver les entités externes et utiliser un parseur durci, par exemple defusedxml, pour traiter les documents non fiables.",
                 )
 
+        # XXE : options dangereuses déclarées directement dans XMLParser(...).
+        if method in {"XMLParser", "XMLPullParser"} and module in {"lxml.etree", "etree"}:
+            enabled_options = {"resolve_entities", "load_dtd"}
+            if any(
+                keyword.arg in enabled_options
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value is True
+                for keyword in node.keywords
+            ):
+                self._flag(
+                    node, "XXE-001", SEV_HIGH,
+                    "Le parseur lxml active explicitement la résolution d'entités ou le chargement des DTD ; un XML non fiable peut accéder à des ressources locales ou externes.",
+                    "Désactiver resolve_entities et load_dtd, activer no_network et utiliser defusedxml lorsque c'est possible.",
+                )
+
         # Cookies d'authentification : les attributs Secure et HttpOnly doivent être explicites.
         if method == "set_cookie":
             cookie_key = node.args[0] if node.args else None
@@ -1685,6 +1713,13 @@ class _Visitor(ast.NodeVisitor):
                 node, "XSS-001", SEV_HIGH,
                 "mark_safe() désactive l'échappement automatique : XSS possible si le contenu est dynamique.",
                 "Échapper les données ; utiliser format_html() lorsque c'est adapté.",
+            )
+
+        if method == "Markup" and module in {"markupsafe", "markupsafe._speedups"}:
+            self._flag(
+                node, "XSS-001", SEV_HIGH,
+                "Markup() marque le contenu comme HTML sûr et désactive son échappement ; une donnée non fiable peut provoquer une XSS.",
+                "Ne pas envelopper de données non fiables dans Markup(). Utiliser markupsafe.escape() ou laisser l'échappement automatique actif.",
             )
 
         if method == "render_template_string":
