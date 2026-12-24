@@ -107,6 +107,31 @@ def test_detects_pickle_loads(tmp_path):
     assert "DESER-002" in f
 
 
+def test_detects_pickle_load(tmp_path):
+    f = _scan(tmp_path, "import pickle\nwith open('payload', 'rb') as stream:\n    pickle.load(stream)\n")
+    assert "DESER-002" in f
+
+
+def test_detects_imported_pickle_load_alias(tmp_path):
+    f = _scan(tmp_path, "from pickle import load as load_payload\nload_payload(stream)\n")
+    assert "DESER-002" in f
+
+
+def test_detects_yaml_unsafe_load(tmp_path):
+    f = _scan(tmp_path, "import yaml\nyaml.unsafe_load(payload)\n")
+    assert "DESER-001" in f
+
+
+def test_detects_yaml_explicit_unsafe_loader(tmp_path):
+    f = _scan(tmp_path, "import yaml\nyaml.load(payload, Loader=yaml.UnsafeLoader)\n")
+    assert "DESER-001" in f
+
+
+def test_does_not_flag_yaml_safe_loader_alias(tmp_path):
+    f = _scan(tmp_path, "from yaml import load, SafeLoader\nload(payload, Loader=SafeLoader)\n")
+    assert "DESER-001" not in f
+
+
 def test_detects_verify_false(tmp_path):
     f = _scan(tmp_path, "import requests\nrequests.get(url, verify=False)\n")
     assert "TLS-001" in f
