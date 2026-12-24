@@ -67,7 +67,7 @@ def _print_history(history_dir: Path, language: str = "en") -> None:
         print("    " + translate("cli.history_target", language, target=entry["target"]))
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def _main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="secuscan",
         description="Analyseur statique de sécurité pour applications web Python (Django / Flask).",
@@ -275,6 +275,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         for finding in result.findings
     )
     return EXIT_FINDINGS if should_fail else EXIT_CLEAN
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """Run the CLI while treating an early-closed stdout pipe as normal."""
+    try:
+        return _main(argv)
+    except BrokenPipeError:
+        try:
+            sys.stdout.close()
+        except OSError:
+            pass
+        return EXIT_CLEAN
 
 
 if __name__ == "__main__":
