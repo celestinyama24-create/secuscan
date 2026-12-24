@@ -441,7 +441,10 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
 
         def safe_cell(value):
             text = str(value if value is not None else "")
-            if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+            # Spreadsheet applications may ignore leading whitespace/control
+            # characters before interpreting a cell as a formula.
+            candidate = text.lstrip().lstrip("\ufeff").lstrip()
+            if text.startswith(("\t", "\r", "\n")) or candidate.startswith(("=", "+", "-", "@")):
                 return "'" + text
             return text
 
