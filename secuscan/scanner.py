@@ -1968,7 +1968,7 @@ class _Visitor(ast.NodeVisitor):
         # Jinja2 n'active pas automatiquement l'échappement HTML lorsqu'il
         # est utilisé directement : une configuration explicitement désactivée
         # doit donc être signalée, y compris avec l'environnement sandboxé.
-        if module in {"jinja2", "jinja2.environment"} and method in {
+        if module in {"jinja2", "jinja2.environment", "jinja2.sandbox"} and method in {
             "Environment", "SandboxedEnvironment", "NativeEnvironment"
         }:
             autoescape = next(
