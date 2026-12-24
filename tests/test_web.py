@@ -134,10 +134,14 @@ def test_dashboard_filters_history_by_target_and_risk(tmp_path):
     assert "/projects/alpha" in page
     assert "/projects/beta" not in page
     assert "1 résultat(s)" in page
+    assert "Analyses correspondant aux filtres" in page
+    assert '<div class="metric"><strong>1</strong><span>Analyses correspondant aux filtres</span></div>' in page
 
     response = client.get("/?lang=fr&risk=faible")
     page = response.get_data(as_text=True)
     assert "/projects/beta" in page
+    assert '<div class="metric"><strong>1</strong><span>Analyses correspondant aux filtres</span></div>' in page
+    assert '<div class="metric"><strong>0</strong><span>Analyses avec risque critique ou élevé</span></div>' in page
     assert "/projects/alpha" not in page
 
     response = client.get("/?lang=fr&q=beta&risk=critique")
