@@ -1362,7 +1362,15 @@ class _Visitor(ast.NodeVisitor):
         for item in ast.walk(node):
             if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
                 for summary in self.function_return_summaries.get(item.func.id, []):
-                    if summary["sql_tainted"] and summary.get("sql_constructed"):
+                    if not summary["sql_tainted"] or not summary.get("sql_constructed"):
+                        continue
+                    index = summary["index"]
+                    if index is None:
+                        return summary.get("sql_kind", "concaténation/formatage")
+                    argument = item.args[index] if index < len(item.args) else None
+                    if argument is None:
+                        argument = next((kw.value for kw in item.keywords if kw.arg == summary["name"]), None)
+                    if not isinstance(argument, ast.Constant):
                         return summary.get("sql_kind", "concaténation/formatage")
         return "concaténation/formatage" if self._contains_dynamic_sql(node) else None
 
