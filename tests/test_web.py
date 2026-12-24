@@ -1,5 +1,6 @@
 """Tests du tableau de bord web local SecuScan."""
 import csv
+import io
 
 import pytest
 
