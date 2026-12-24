@@ -1418,7 +1418,15 @@ class _Visitor(ast.NodeVisitor):
             isinstance(node.func, ast.Name) and module is None and method == "open"
         )
         is_os_open = module == "os" and method == "open"
-        is_send_file = module in {"flask", "werkzeug"} and method == "send_file"
+        is_send_file = (
+            module in {"flask", "werkzeug"} and method == "send_file"
+        ) or (
+            module in {"starlette.responses", "fastapi.responses"} and method == "FileResponse"
+        )
+        is_async_file_open = (
+            (module == "aiofiles" and method == "open")
+            or (module == "anyio" and method == "open_file")
+        )
         is_pathlib_method = False
         if isinstance(node.func, ast.Attribute) and node.func.attr in {
             "open", "read_text", "read_bytes", "write_text", "write_bytes"
@@ -1437,9 +1445,17 @@ class _Visitor(ast.NodeVisitor):
                 and receiver.func.attr == "Path"
             ):
                 is_pathlib_method = True
-        if not (is_builtin_open or is_os_open or is_send_file or is_pathlib_method):
+        if not (
+            is_builtin_open or is_os_open or is_send_file
+            or is_async_file_open or is_pathlib_method
+        ):
             return
         expressions = list(node.args[:1])
+        if is_send_file or is_async_file_open:
+            for keyword in node.keywords:
+                if keyword.arg in {"path", "filename", "file"}:
+                    expressions.append(keyword.value)
+                    break
         if isinstance(node.func, ast.Attribute):
             expressions.append(node.func.value)
         if any(self._contains_request_path(expr) for expr in expressions):
@@ -2080,12 +2096,17 @@ def scan_template_file(path: Path, result: ScanResult) -> None:
         content = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
+    unsafe_template_patterns = (
+        re.compile(r"\{\{.*\|\s*safe\b", re.IGNORECASE),
+        re.compile(r"\{%[-+]?\s*filter\s+safe\s*[-+]?%\}", re.IGNORECASE),
+        re.compile(r"\{%[-+]?\s*autoescape\s+false\s*[-+]?%\}", re.IGNORECASE),
+    )
     for line_number, line in enumerate(content.splitlines(), start=1):
-        if re.search(r"\{\{.*\|\s*safe\b", line):
+        if any(pattern.search(line) for pattern in unsafe_template_patterns):
             result.add(
                 str(path), line_number, "XSS-010", SEV_MEDIUM,
-                "Filtre |safe dans un template : le contenu n'est pas échappé (XSS possible).",
-                "Retirer |safe sauf si le contenu est du HTML de confiance déjà validé.",
+                "Le template désactive l'échappement HTML ou marque explicitement un contenu comme sûr (XSS possible).",
+                "Conserver l'auto-échappement et retirer |safe / le filtre safe, sauf pour du HTML de confiance assaini avec une bibliothèque adaptée.",
             )
 
 
@@ -2263,7 +2284,7 @@ def scan_directory(root: Path) -> ScanResult:
         if path.suffix.lower() == ".py":
             python_paths.append(path)
             scan_python_file(path, result)
-        elif path.suffix.lower() == ".html":
+        elif path.suffix.lower() in {".html", ".htm", ".jinja", ".jinja2", ".j2"}:
             scan_template_file(path, result)
         elif (
             path.name.startswith(".env")

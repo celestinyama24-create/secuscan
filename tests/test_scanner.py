@@ -1816,3 +1816,81 @@ def test_does_not_flag_numpy_load_with_allow_pickle_false(tmp_path):
 def test_does_not_flag_json_deserialization(tmp_path):
     findings = _scan(tmp_path, "import json\nvalue = json.load(stream)\n")
     assert "DESER-002" not in findings
+
+
+def test_detects_request_path_in_starlette_fileresponse(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\n"
+        "from starlette.responses import FileResponse\n"
+        "response = FileResponse(path=request.args.get('file'))\n",
+    )
+    assert "PATH-001" in findings
+
+
+def test_does_not_flag_constant_starlette_fileresponse_path(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from starlette.responses import FileResponse\n"
+        "response = FileResponse(path='/srv/public/manual.pdf')\n",
+    )
+    assert "PATH-001" not in findings
+
+
+def test_detects_request_path_through_aiofiles_open(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import aiofiles\n"
+        "from flask import request\n"
+        "async def read():\n"
+        "    async with aiofiles.open(request.args.get('file')) as stream:\n"
+        "        return await stream.read()\n",
+    )
+    assert "PATH-001" in findings
+
+
+def test_detects_request_path_through_anyio_open_file_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from anyio import open_file as open_async\n"
+        "from flask import request\n"
+        "async def read():\n"
+        "    async with await open_async(request.args.get('file')) as stream:\n"
+        "        return await stream.read()\n",
+    )
+    assert "PATH-001" in findings
+
+
+def test_template_autoescape_false_is_reported(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "<div>\n{% autoescape false %}\n{{ user_input }}\n{% endautoescape %}\n",
+        filename="page.html",
+    )
+    assert "XSS-010" in findings
+
+
+def test_template_filter_safe_block_is_reported(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "{% filter safe %}{{ user_input }}{% endfilter %}\n",
+        filename="page.html",
+    )
+    assert "XSS-010" in findings
+
+
+def test_template_autoescape_true_is_not_reported(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "{% autoescape true %}{{ user_input }}{% endautoescape %}\n",
+        filename="page.html",
+    )
+    assert "XSS-010" not in findings
+
+
+def test_scans_jinja2_template_extensions(tmp_path):
+    for filename in ("page.htm", "page.jinja", "page.jinja2", "page.j2"):
+        source = tmp_path / filename
+        source.write_text("{% autoescape false %}{{ value }}{% endautoescape %}\n", encoding="utf-8")
+        result = scan_directory(source)
+        assert any(item.rule == "XSS-010" for item in result.findings), filename
