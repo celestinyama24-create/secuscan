@@ -1932,6 +1932,8 @@ def test_does_not_flag_jinja_environment_without_explicit_autoescape_setting(tmp
     assert "XSS-010" not in findings
 
 
+
+
 # Regression coverage for security rules that are not part of the main taint-analysis suite.
 
 def test_detects_csrf_exempt_import_alias(tmp_path):
