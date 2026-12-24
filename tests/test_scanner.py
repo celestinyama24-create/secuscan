@@ -1398,3 +1398,37 @@ def test_does_not_flag_static_query_extended_with_bound_parameters_in_loop(tmp_p
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
+
+
+def test_detects_sql_injection_through_augmented_assignment_with_f_string(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def run(user_input):\n"
+        "    query = \"SELECT * FROM users WHERE 1=1\"\n"
+        "    query += f\" AND name = '{user_input}'\"\n"
+        "    cursor.execute(query)\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_preserves_sql_injection_taint_after_literal_augmented_assignment(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def run(user_input):\n"
+        "    query = f\"SELECT * FROM users WHERE name = '{user_input}'\"\n"
+        "    query += \" ORDER BY id\"\n"
+        "    cursor.execute(query)\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_does_not_flag_parameterized_query_with_literal_augmented_assignment(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def run(user_input):\n"
+        "    query = \"SELECT * FROM users WHERE name = ?\"\n"
+        "    query += \" ORDER BY id\"\n"
+        "    cursor.execute(query, (user_input,))\n",
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
