@@ -1651,7 +1651,7 @@ class _Visitor(ast.NodeVisitor):
         # SSRF : une URL issue d'une requête est transmise directement à un client HTTP.
         url_expression = None
         is_http_sink = False
-        if module in {"requests", "httpx"} and method in {
+        if module in {"requests", "requests.api", "httpx"} and method in {
             "get", "post", "put", "patch", "delete", "head", "options", "request"
         }:
             is_http_sink = True
