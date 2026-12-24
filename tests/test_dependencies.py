@@ -65,6 +65,33 @@ def test_reports_known_vulnerability(tmp_path, monkeypatch):
     assert "2.3.3" in finding.fix
 
 
+def test_missing_pip_audit_module_with_exit_code_one_is_unavailable(tmp_path, monkeypatch):
+    (tmp_path / "requirements.txt").write_text(
+        "flask==0.12.2\nrequests==2.19.0\n", encoding="utf-8"
+    )
+
+    def fake_run(command, **kwargs):
+        return subprocess.CompletedProcess(
+            command, 1, "", "/usr/bin/python: No module named pip_audit"
+        )
+
+    monkeypatch.setattr("secuscan.dependency_audit.subprocess.run", fake_run)
+    with pytest.raises(DependencyAuditError, match="pip-audit-unavailable"):
+        scan_dependencies(tmp_path)
+
+
+@pytest.mark.parametrize("returncode", [0, 1])
+def test_empty_pip_audit_output_is_an_error(tmp_path, monkeypatch, returncode):
+    (tmp_path / "requirements.txt").write_text("flask==0.12.2\n", encoding="utf-8")
+
+    def fake_run(command, **kwargs):
+        return subprocess.CompletedProcess(command, returncode, "", "")
+
+    monkeypatch.setattr("secuscan.dependency_audit.subprocess.run", fake_run)
+    with pytest.raises(DependencyAuditError, match="Réponse vide"):
+        scan_dependencies(tmp_path)
+
+
 def test_locked_project_uses_pip_audit_locked_mode(tmp_path, monkeypatch):
     (tmp_path / "pylock.toml").write_text("", encoding="utf-8")
     calls = []
@@ -82,7 +109,7 @@ def test_locked_project_uses_pip_audit_locked_mode(tmp_path, monkeypatch):
 
 def test_requirements_file_input_does_not_scan_sibling_lockfiles(tmp_path):
     requirements = tmp_path / "requirements.txt"
-    requirements.write_text("flask==3.0.0\\n", encoding="utf-8")
+    requirements.write_text("flask==3.0.0\n", encoding="utf-8")
     (tmp_path / "pylock.toml").write_text("", encoding="utf-8")
     assert find_locked_project_dirs(requirements) == []
 

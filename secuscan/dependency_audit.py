@@ -66,14 +66,24 @@ def _run_pip_audit(command: list[str], source: Path, timeout: int) -> dict:
             f"L'audit des dépendances a dépassé {timeout} secondes : {source}"
         ) from exc
 
+    # L'absence du module peut aussi produire le code 1 : la détecter avant
+    # d'interpréter ce code comme le signal normal de vulnérabilités trouvées.
+    output = completed.stdout or ""
+    detail = "\n".join(part for part in (completed.stderr, output) if part).strip()
+    if "No module named" in detail and "pip_audit" in detail:
+        raise DependencyAuditError("pip-audit-unavailable")
+
     # pip-audit renvoie 1 lorsqu'il trouve des vulnérabilités ; son JSON reste exploitable.
     if completed.returncode not in (0, 1):
-        detail = (completed.stderr or completed.stdout or "Erreur inconnue").strip()
-        if "No module named pip_audit" in detail or "No module named 'pip_audit'" in detail:
-            raise DependencyAuditError("pip-audit-unavailable")
-        raise DependencyAuditError(f"pip-audit a échoué pour {source} : {detail}")
+        raise DependencyAuditError(
+            f"pip-audit a échoué pour {source} : {detail or 'Erreur inconnue'}"
+        )
+    if not output.strip():
+        raise DependencyAuditError(
+            f"Réponse vide de pip-audit pour {source} : aucun résultat d'audit exploitable."
+        )
     try:
-        payload = json.loads(completed.stdout or "{}")
+        payload = json.loads(output)
     except json.JSONDecodeError as exc:
         raise DependencyAuditError(
             f"Réponse JSON invalide de pip-audit pour {source}."
