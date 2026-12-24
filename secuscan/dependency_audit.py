@@ -60,9 +60,7 @@ def _run_pip_audit(command: list[str], source: Path, timeout: int) -> dict:
             command, capture_output=True, text=True, timeout=timeout, check=False
         )
     except FileNotFoundError as exc:
-        raise DependencyAuditError(
-            "pip-audit n'est pas installé. Installez SecuScan avec : pip install '.[security]'."
-        ) from exc
+        raise DependencyAuditError("pip-audit-unavailable") from exc
     except subprocess.TimeoutExpired as exc:
         raise DependencyAuditError(
             f"L'audit des dépendances a dépassé {timeout} secondes : {source}"
