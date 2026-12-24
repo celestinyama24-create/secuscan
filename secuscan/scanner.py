@@ -1305,14 +1305,16 @@ class _Visitor(ast.NodeVisitor):
                 for summary in self.function_return_summaries.get(target, []):
                     if not summary["sql_tainted"]:
                         continue
-                    if summary.get("sql_constructed"):
-                        return True
                     index = summary["index"]
                     if index is None:
                         return True
                     argument = item.args[index] if index < len(item.args) else None
                     if argument is None:
                         argument = next((kw.value for kw in item.keywords if kw.arg == summary["name"]), None)
+                    if isinstance(argument, ast.Constant):
+                        continue
+                    if summary.get("sql_constructed"):
+                        return True
                     if argument is not None and self._contains_dynamic_sql(argument, seen | {target}):
                         return True
         return False
