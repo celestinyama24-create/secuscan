@@ -373,3 +373,29 @@ def test_does_not_flag_static_urllib_urlretrieve(tmp_path):
         "urlretrieve('https://example.com/file.zip', '/tmp/file.zip')\n"
     )
     assert "SSRF-001" not in _rules(tmp_path, source)
+
+
+def test_detects_ssrf_through_http_client_httpconnection_host(tmp_path):
+    source = (
+        "import http.client\\n"
+        "from flask import request\\n"
+        "connection = http.client.HTTPConnection(request.args.get('host'))\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_detects_ssrf_through_aliased_httpsconnection_host_keyword(tmp_path):
+    source = (
+        "from http.client import HTTPSConnection as SecureConnection\\n"
+        "from flask import request\\n"
+        "connection = SecureConnection(host=request.args.get('host'))\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_does_not_flag_static_http_client_connection_host(tmp_path):
+    source = (
+        "from http.client import HTTPSConnection\\n"
+        "connection = HTTPSConnection('api.example.com')\\n"
+    )
+    assert "SSRF-001" not in _rules(tmp_path, source)
