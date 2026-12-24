@@ -347,6 +347,7 @@ class CombinedGateway(LeftGateway, RightGateway):
 
 
 
+
 def test_detects_ssrf_through_urllib_urlretrieve(tmp_path):
     source = (
         "from urllib.request import urlretrieve\\n"
