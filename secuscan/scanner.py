@@ -1232,6 +1232,18 @@ class _Visitor(ast.NodeVisitor):
                             merged.pop(key, None)
                 setattr(self, name, merged)
 
+    def _is_html_escaped(self, node: ast.AST) -> bool:
+        """Recognizes common HTML-escaping wrappers around a response value."""
+        if not isinstance(node, ast.Call):
+            return False
+        module, method = self._call_target(node.func)
+        if method != "escape":
+            return False
+        if module in {"html", "markupsafe", "django.utils.html"}:
+            return True
+        imported = self.imported_names.get(method, "")
+        return imported in {"html.escape", "markupsafe.escape", "django.utils.html.escape"}
+
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         func = node.func
         module, method = self._call_target(func)
@@ -1451,6 +1463,40 @@ class _Visitor(ast.NodeVisitor):
                 f"{api_name} lance une commande via un shell : risque d'injection de commandes.",
                 "Éviter les API qui invoquent un shell ; préférer subprocess avec une liste d'arguments et shell=False.",
             )
+
+        # Reflected XSS: framework response objects generally serve strings as HTML.
+        # JSON response helpers are intentionally excluded because their content type is JSON.
+        response_sink = (
+            (module == "django.http" and method == "HttpResponse")
+            or (module == "flask" and method in {"Response", "make_response"})
+        )
+        if response_sink:
+            response_body = node.args[0] if node.args else None
+            for keyword in node.keywords:
+                if keyword.arg in {"content", "response"}:
+                    response_body = keyword.value
+                    break
+            response_type = next(
+                (keyword.value for keyword in node.keywords if keyword.arg in {"content_type", "mimetype"}),
+                None,
+            )
+            explicit_non_html = (
+                isinstance(response_type, ast.Constant)
+                and isinstance(response_type.value, str)
+                and (response_type.value.lower().startswith("text/plain")
+                     or response_type.value.lower().startswith("application/json"))
+            )
+            if (
+                response_body is not None
+                and self._contains_request_path(response_body)
+                and not self._is_html_escaped(response_body)
+                and not explicit_non_html
+            ):
+                self._flag(
+                    node, "XSS-003", SEV_HIGH,
+                    "Une donnée contrôlée par une requête est renvoyée directement dans une réponse susceptible d'être interprétée comme du HTML (XSS réfléchie).",
+                    "Échapper le contenu avec html.escape() ou markupsafe.escape(), ou utiliser un template avec échappement automatique ; définir un type de contenu non HTML si la réponse n'est pas destinée à afficher du HTML.",
+                )
 
         if method == "mark_safe":
             self._flag(
