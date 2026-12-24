@@ -1,4 +1,9 @@
 """Tests du tableau de bord web local SecuScan."""
+import csv
+import io
+
+import pytest
+
 from secuscan.history import save_report
 from secuscan.web import create_app
 
@@ -309,6 +314,29 @@ def test_dashboard_exports_filtered_history_as_formula_safe_csv(tmp_path):
     assert "'=HYPERLINK(" in csv_text
     assert "/projects/other" not in csv_text
     assert "Scan ID,Date UTC,Target,Risk level,Findings" in csv_text
+
+
+@pytest.mark.parametrize("target", [
+    "=1+1",
+    "+1+1",
+    "-1+1",
+    "@SUM(A1:A2)",
+    "\t=1+1",
+    "\r=1+1",
+    "\n=1+1",
+    "  =1+1",
+    " \t=1+1",
+    "\ufeff=1+1",
+])
+def test_dashboard_csv_neutralizes_formula_prefixes_after_whitespace(tmp_path, target):
+    report = sample_report()
+    report["target"] = target
+    save_report(report, tmp_path)
+
+    response = create_app(tmp_path).test_client().get("/export.csv")
+    assert response.status_code == 200
+    rows = list(csv.reader(io.StringIO(response.get_data(as_text=True).lstrip("\ufeff"))))
+    assert rows[1][2] == "'" + target
 
 
 def test_dashboard_sets_security_and_no_store_headers(tmp_path):
