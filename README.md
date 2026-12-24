@@ -182,12 +182,12 @@ L'identifiant de chaque analyse est affiché après le scan. L'historique conser
 
 ## Limites connues
 
-- L'analyse du code repose sur des règles statiques et une analyse partielle et conservative des flux de données : propagation locale, branches, helpers et certains attributs d'instances sont suivis, mais il ne s'agit pas d'une analyse complète de programme.
+- L'analyse du code repose sur des règles statiques et une analyse partielle et conservative des flux de données : propagation locale, branches, helpers, certains attributs d'instances et appels directs à des fonctions importées entre modules sont suivis lorsque leur résumé statique est disponible. Il ne s'agit pas d'une analyse complète de programme ; les appels indirects complexes, imports dynamiques et chaînes de wrappers non résolues peuvent échapper à l'analyse.
 - L'audit des dépendances prend en charge `requirements*.txt` et les fichiers PEP 751 `pylock.*.toml`. Les formats natifs `poetry.lock`, `Pipfile.lock` et `uv.lock` ne sont pas pris en charge directement.
 - La sévérité DEP-001 est fixée à « haute » car le format JSON standard de pip-audit ne fournit pas toujours une sévérité CVSS exploitable. L'identifiant de vulnérabilité et les versions corrigées sont affichés lorsqu'ils sont disponibles.
 - Les constats doivent être vérifiés par un humain avant toute décision de mise en production.
 
-- La règle SSRF couvre plusieurs formes d'appels reconnues à `requests` (y compris `requests.api`), `httpx`, `urllib.request`, `aiohttp`, `urllib3` (`request` et `urlopen` sur `PoolManager`) ainsi que `http.client` et les sockets. Les wrappers externes et les flux inter-modules complexes peuvent encore échapper à l'analyse ; le constat ne prouve pas à lui seul l'absence de validation d'hôte ou de redirection.
+- La règle SSRF couvre plusieurs formes d'appels reconnues à `requests` (y compris `requests.api`), `httpx`, `urllib.request`, `aiohttp`, `urllib3` (`request` et `urlopen` sur `PoolManager`) ainsi que `http.client` et les sockets. Elle suit aussi les paramètres contaminés transmis à des fonctions importées entre modules lorsque leur résumé est disponible ; les wrappers indirects ou dynamiques peuvent encore échapper à l'analyse. Le constat ne prouve pas à lui seul l'absence de validation d'hôte ou de redirection.
 - La règle XXE cible l'activation explicite des entités externes SAX et les options dangereuses `resolve_entities=True` / `load_dtd=True` de `lxml.etree.XMLParser` ; elle ne couvre pas tous les parseurs XML ni toutes les configurations possibles.
 - `CSRF-001` signale l'exemption `csrf_exempt` mais ne sait pas vérifier si une authentification par jeton ou une autre protection appropriée est appliquée.
 - `REDIR-001` suit les destinations provenant des paramètres de requête vers `redirect()` de Flask ou Django ; il ne valide pas toutes les méthodes de construction d'URL ni les contrôles de redirection externes.
