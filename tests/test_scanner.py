@@ -1670,10 +1670,10 @@ def test_detects_sql_injection_through_container_passthrough_helper(tmp_path):
 def test_detects_sql_injection_through_dictionary_update_mapping(tmp_path):
     findings = _scan(
         tmp_path,
-        "def run(user_input):\\n"
-        "    queries = {}\\n"
-        "    queries.update({'search': f\\\"SELECT * FROM users WHERE name = '{user_input}'\\\"})\\n"
-        "    cursor.execute(queries['search'])\\n",
+        "def run(user_input):\n"
+        "    queries = {}\n"
+        "    queries.update({'search': f\"SELECT * FROM users WHERE name = '{user_input}'\"})\n"
+        "    cursor.execute(queries['search'])\n",
     )
     assert "SQLI-001" in findings
 
@@ -1681,10 +1681,10 @@ def test_detects_sql_injection_through_dictionary_update_mapping(tmp_path):
 def test_detects_sql_injection_through_dictionary_update_keyword(tmp_path):
     findings = _scan(
         tmp_path,
-        "def run(user_input):\\n"
-        "    queries = {}\\n"
-        "    queries.update(search=f\\\"SELECT * FROM users WHERE name = '{user_input}'\\\")\\n"
-        "    cursor.execute(queries['search'])\\n",
+        "def run(user_input):\n"
+        "    queries = {}\n"
+        "    queries.update(search=f\"SELECT * FROM users WHERE name = '{user_input}'\")\n"
+        "    cursor.execute(queries['search'])\n",
     )
     assert "SQLI-001" in findings
 
@@ -1692,10 +1692,10 @@ def test_detects_sql_injection_through_dictionary_update_keyword(tmp_path):
 def test_dictionary_update_static_value_clears_previous_taint(tmp_path):
     findings = _scan(
         tmp_path,
-        "def run(user_input):\\n"
-        "    queries = {'search': f\\\"SELECT * FROM users WHERE name = '{user_input}'\\\"}\\n"
-        "    queries.update({'search': 'SELECT * FROM users WHERE name = ?'})\\n"
-        "    cursor.execute(queries['search'], (user_input,))\\n",
+        "def run(user_input):\n"
+        "    queries = {'search': f\"SELECT * FROM users WHERE name = '{user_input}'\"}\n"
+        "    queries.update({'search': 'SELECT * FROM users WHERE name = ?'})\n"
+        "    cursor.execute(queries['search'], (user_input,))\n",
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
@@ -1704,10 +1704,10 @@ def test_dictionary_update_static_value_clears_previous_taint(tmp_path):
 def test_detects_sql_injection_through_dictionary_setdefault(tmp_path):
     findings = _scan(
         tmp_path,
-        "def run(user_input):\\n"
-        "    queries = {}\\n"
-        "    queries.setdefault('search', f\\\"SELECT * FROM users WHERE name = '{user_input}'\\\")\\n"
-        "    cursor.execute(queries['search'])\\n",
+        "def run(user_input):\n"
+        "    queries = {}\n"
+        "    queries.setdefault('search', f\"SELECT * FROM users WHERE name = '{user_input}'\")\n"
+        "    cursor.execute(queries['search'])\n",
     )
     assert "SQLI-001" in findings
 
@@ -1715,10 +1715,10 @@ def test_detects_sql_injection_through_dictionary_setdefault(tmp_path):
 def test_dictionary_setdefault_does_not_replace_existing_static_value(tmp_path):
     findings = _scan(
         tmp_path,
-        "def run(user_input):\\n"
-        "    queries = {'search': 'SELECT * FROM users WHERE name = ?'}\\n"
-        "    queries.setdefault('search', f\\\"SELECT * FROM users WHERE name = '{user_input}'\\\")\\n"
-        "    cursor.execute(queries['search'], (user_input,))\\n",
+        "def run(user_input):\n"
+        "    queries = {'search': 'SELECT * FROM users WHERE name = ?'}\n"
+        "    queries.setdefault('search', f\"SELECT * FROM users WHERE name = '{user_input}'\")\n"
+        "    cursor.execute(queries['search'], (user_input,))\n",
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
@@ -1727,11 +1727,11 @@ def test_dictionary_setdefault_does_not_replace_existing_static_value(tmp_path):
 def test_detects_sql_injection_through_helper_updating_dictionary(tmp_path):
     findings = _scan(
         tmp_path,
-        "def add_search(queries, name):\\n"
-        "    queries.update(search=f\\\"SELECT * FROM users WHERE name = '{name}'\\\")\\n"
-        "    return queries\\n"
-        "queries = add_search({}, user_input)\\n"
-        "cursor.execute(queries['search'])\\n",
+        "def add_search(queries, name):\n"
+        "    queries.update(search=f\"SELECT * FROM users WHERE name = '{name}'\")\n"
+        "    return queries\n"
+        "queries = add_search({}, user_input)\n"
+        "cursor.execute(queries['search'])\n",
     )
     assert "SQLI-001" in findings
 
