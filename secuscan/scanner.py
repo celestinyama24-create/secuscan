@@ -1946,19 +1946,25 @@ class _Visitor(ast.NodeVisitor):
                     "Utiliser render_template() avec un fichier de template statique ; ne jamais construire le modèle à partir de données non fiables ni désactiver l'échappement.",
                 )
 
-        if module == "yaml" and method == "load":
-            is_safe = any(kw.arg == "Loader" and "Safe" in ast.dump(kw.value) for kw in node.keywords)
-            if not is_safe:
+        if module == "yaml" and method in {"load", "unsafe_load"}:
+            safe_loader_names = {("yaml", "SafeLoader"), ("yaml", "CSafeLoader")}
+            is_safe = any(
+                keyword.arg == "Loader"
+                and self._call_target(keyword.value) in safe_loader_names
+                for keyword in node.keywords
+            )
+            if method == "unsafe_load" or not is_safe:
                 self._flag(
                     node, "DESER-001", SEV_HIGH,
-                    "yaml.load() sans Loader sûr : exécution de code possible via un YAML malveillant.",
-                    "Utiliser yaml.safe_load().",
+                    "Chargement YAML avec un chargeur non sûr ou sans Loader sûr : un document malveillant peut provoquer une désérialisation dangereuse.",
+                    "Utiliser yaml.safe_load() ou yaml.load(..., Loader=yaml.SafeLoader).",
                 )
 
-        if module == "pickle" and method == "loads":
+        if module == "pickle" and method in {"load", "loads"}:
+            api = f"pickle.{method}()"
             self._flag(
                 node, "DESER-002", SEV_HIGH,
-                "pickle.loads() sur des données non fiables : exécution de code possible.",
+                f"{api} sur des données non fiables : exécution de code possible.",
                 "Préférer JSON pour les données entrantes ; réserver pickle aux données de confiance.",
             )
 
