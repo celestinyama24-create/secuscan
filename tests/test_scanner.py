@@ -41,6 +41,57 @@ def test_detects_shell_true(tmp_path):
     assert "CMD-002" in f
 
 
+def test_detects_reflected_xss_in_django_http_response(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from django.http import HttpResponse\n"
+        "def view(request):\n"
+        "    return HttpResponse('<h1>' + request.GET.get('name') + '</h1>')\n",
+    )
+    assert "XSS-003" in f
+
+
+def test_detects_reflected_xss_in_flask_response_alias(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from flask import Response as HtmlResponse, request\n"
+        "def view():\n"
+        "    return HtmlResponse('<p>' + request.args.get('q') + '</p>')\n",
+    )
+    assert "XSS-003" in f
+
+
+def test_does_not_flag_html_escaped_response_content(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from django.http import HttpResponse\n"
+        "from html import escape\n"
+        "def view(request):\n"
+        "    return HttpResponse('<p>' + escape(request.GET.get('name')) + '</p>')\n",
+    )
+    assert "XSS-003" not in f
+
+
+def test_does_not_flag_explicit_plain_text_response(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from django.http import HttpResponse\n"
+        "def view(request):\n"
+        "    return HttpResponse(request.GET.get('name'), content_type='text/plain')\n",
+    )
+    assert "XSS-003" not in f
+
+
+def test_does_not_flag_json_response_helper(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from django.http import JsonResponse\n"
+        "def view(request):\n"
+        "    return JsonResponse({'name': request.GET.get('name')})\n",
+    )
+    assert "XSS-003" not in f
+
+
 def test_detects_mark_safe(tmp_path):
     f = _scan(tmp_path, "from django.utils.safestring import mark_safe\nmark_safe(html)\n")
     assert "XSS-001" in f
