@@ -394,6 +394,15 @@ class _Visitor(ast.NodeVisitor):
         is_uploaded_files_collection = self._is_uploaded_files_collection(node.value)
         is_unsafe_upload_filename = self._contains_unsafe_upload_filename(node.value)
         for target in node.targets:
+            if isinstance(target, ast.Subscript):
+                container = target.value
+                key = self._constant_container_key(target)
+                if isinstance(container, ast.Name) and key is not None:
+                    items = self.dynamic_sql_container_items.setdefault(container.id, {})
+                    if kind:
+                        items[key] = kind
+                    else:
+                        items.pop(key, None)
             if isinstance(target, ast.Name):
                 if isinstance(node.value, ast.Name) and (
                     node.value.id in self.class_methods or node.value.id in self.class_aliases
@@ -902,6 +911,19 @@ class _Visitor(ast.NodeVisitor):
         self._restore_scope(snapshot)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> None:  # noqa: N802
+        if isinstance(node.target, ast.Subscript) and isinstance(node.op, ast.Add):
+            container = node.target.value
+            key = self._constant_container_key(node.target)
+            if isinstance(container, ast.Name) and key is not None:
+                items = self.dynamic_sql_container_items.setdefault(container.id, {})
+                previous_kind = items.get(key)
+                added_kind = self._dynamic_sql_kind(node.value)
+                if previous_kind or added_kind:
+                    items[key] = (
+                        "f-string"
+                        if "f-string" in {previous_kind, added_kind}
+                        else "concaténation/formatage"
+                    )
         if isinstance(node.target, ast.Name):
             if self._contains_request_path(node.value) or node.target.id in self.untrusted_path_names:
                 self.untrusted_path_names.add(node.target.id)
@@ -1144,6 +1166,13 @@ class _Visitor(ast.NodeVisitor):
         elif isinstance(node, ast.Name):
             items = self.dynamic_sql_container_items.get(node.id, {}).copy()
         return items
+
+    def _constant_container_key(self, node: ast.AST) -> str | int | None:
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            key = node.slice
+            if isinstance(key, ast.Constant) and isinstance(key.value, (str, int)):
+                return key.value
+        return None
 
     def _sql_container_item_kind(self, node: ast.AST) -> Optional[str]:
         if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
