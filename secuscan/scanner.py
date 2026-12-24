@@ -1671,8 +1671,9 @@ class _Visitor(ast.NodeVisitor):
             is_http_sink = True
             url_index = 1 if method == "request" else 0
             url_expression = node.args[url_index] if len(node.args) > url_index else None
-        elif module == "urllib3" and method == "request":
+        elif module == "urllib3" and method in {"request", "urlopen"}:
             is_http_sink = True
+            # PoolManager.request/urlopen prennent (method, url, ...).
             url_expression = node.args[1] if len(node.args) > 1 else None
         elif module == "socket" and method == "create_connection":
             # socket.create_connection() reçoit (host, port) ; le tuple doit
@@ -1696,11 +1697,13 @@ class _Visitor(ast.NodeVisitor):
                 else self.http_client_attrs[ast.unparse(func.value)]
             )
             supported_methods = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
-            if method in supported_methods and client_type != "urllib3.PoolManager" or (
-                method == "request" and client_type == "urllib3.PoolManager"
+            if (
+                method in supported_methods and client_type != "urllib3.PoolManager"
+            ) or (
+                method in {"request", "urlopen"} and client_type == "urllib3.PoolManager"
             ):
                 is_http_sink = True
-                url_index = 1 if method == "request" else 0
+                url_index = 1 if method in {"request", "urlopen"} else 0
                 url_expression = node.args[url_index] if len(node.args) > url_index else None
 
         if (
@@ -1723,7 +1726,7 @@ class _Visitor(ast.NodeVisitor):
                 is_http_sink = True
                 url_index = 1 if method == "request" else 0
                 url_expression = node.args[url_index] if len(node.args) > url_index else None
-            elif receiver_module == "urllib3" and receiver_method == "PoolManager" and method == "request":
+            elif receiver_module == "urllib3" and receiver_method == "PoolManager" and method in {"request", "urlopen"}:
                 is_http_sink = True
                 url_expression = node.args[1] if len(node.args) > 1 else None
         if is_http_sink:
