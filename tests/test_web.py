@@ -195,8 +195,9 @@ def test_dashboard_paginates_all_history_and_preserves_filters(tmp_path):
     filtered = client.get("/?lang=fr&q=project&risk=critique&page=2")
     filtered_page = filtered.get_data(as_text=True)
     assert "Page 2 sur 2 · 25 analyses" in filtered_page
-    assert "/projects/project-04" in filtered_page
-    assert "/projects/project-24" not in filtered_page
+    filtered_table = filtered_page.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    assert "/projects/project-04" in filtered_table
+    assert "/projects/project-24" not in filtered_table
     assert 'href="/?lang=fr&amp;q=project&amp;risk=critique&amp;page=1"' in filtered_page
 
 
