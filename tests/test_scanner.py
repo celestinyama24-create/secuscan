@@ -1930,3 +1930,30 @@ def test_does_not_flag_jinja_environment_without_explicit_autoescape_setting(tmp
         "env = Environment()\n",
     )
     assert "XSS-010" not in findings
+
+
+
+
+
+
+def test_does_not_flag_local_function_named_csrf_exempt(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def csrf_exempt(func):\n"
+        "    return func\n"
+        "@csrf_exempt\n"
+        "def update_profile(request):\n"
+        "    pass\n",
+    )
+    assert "CSRF-001" not in findings
+
+
+def test_detects_open_redirect_from_aliased_flask_request_proxy(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import redirect as go_to\n"
+        "from flask import request as incoming\n"
+        "def next_page():\n"
+        "    return go_to(incoming.args.get('next'))\n",
+    )
+    assert "REDIR-001" in findings
