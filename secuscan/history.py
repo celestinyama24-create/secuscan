@@ -67,6 +67,19 @@ def _validate_report(report: Any, scan_id: str) -> Dict[str, Any]:
         or not isinstance(generated_at, str)
     ):
         raise ValueError(message)
+
+    for finding in findings:
+        if (
+            not isinstance(finding.get("file"), str)
+            or isinstance(finding.get("line"), bool)
+            or not isinstance(finding.get("line"), int)
+            or finding["line"] < 0
+            or not isinstance(finding.get("rule"), str)
+            or not isinstance(finding.get("severity"), str)
+            or not isinstance(finding.get("message"), str)
+            or not isinstance(finding.get("fix"), str)
+        ):
+            raise ValueError(message)
     return report
 
 
