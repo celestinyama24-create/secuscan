@@ -1652,23 +1652,23 @@ class _Visitor(ast.NodeVisitor):
         imported_summaries = self.external_function_taint_summaries.get((module or "", method or ""), [])
         local_summaries = self.function_taint_summaries.get(method or "", []) if module is None else []
         for summary in [*local_summaries, *imported_summaries]:
-                index = summary["index"]
-                parameter_name = summary["name"]
-                argument = node.args[index] if index < len(node.args) else None
-                if argument is None:
-                    argument = next(
-                        (keyword.value for keyword in node.keywords if keyword.arg == parameter_name),
-                        None,
-                    )
-                if argument is None:
-                    continue
-                if self._contains_request_path(argument):
-                    for finding in summary["path_findings"]:
-                        self._flag(node, finding.rule, finding.severity, finding.message, finding.fix)
-                is_dynamic_sql = self._contains_dynamic_sql(argument)
-                if is_dynamic_sql:
-                    for finding in summary["sql_findings"]:
-                        self._flag(node, finding.rule, finding.severity, finding.message, finding.fix)
+            index = summary["index"]
+            parameter_name = summary["name"]
+            argument = node.args[index] if index < len(node.args) else None
+            if argument is None:
+                argument = next(
+                    (keyword.value for keyword in node.keywords if keyword.arg == parameter_name),
+                    None,
+                )
+            if argument is None:
+                continue
+            if self._contains_request_path(argument):
+                for finding in summary["path_findings"]:
+                    self._flag(node, finding.rule, finding.severity, finding.message, finding.fix)
+            is_dynamic_sql = self._contains_dynamic_sql(argument)
+            if is_dynamic_sql:
+                for finding in summary["sql_findings"]:
+                    self._flag(node, finding.rule, finding.severity, finding.message, finding.fix)
         self._check_untrusted_file_path(node, module, method)
 
         # SSRF : une URL issue d'une requête est transmise directement à un client HTTP.
@@ -2292,14 +2292,6 @@ def _flask_upload_size_limit_status(path: Path) -> tuple[bool, bool, int | None]
 
 
 
-
-def _VisitorSummaries(result: ScanResult, tree: ast.Module, filename: str) -> dict[str, list[dict[str, object]]]:
-    """Construit les résumés de paramètres d'un module sans conserver ses constats."""
-    visitor = _Visitor(filename, ScanResult())
-    visitor.visit(tree)
-    return visitor.function_taint_summaries
-
-
 def scan_directory(root: Path) -> ScanResult:
     """Analyse un fichier unique ou récursivement un répertoire."""
     result = ScanResult()
@@ -2331,20 +2323,21 @@ def scan_directory(root: Path) -> ScanResult:
     # Premier passage : calcule les résumés de fonctions pour chaque module.
     # Deuxième passage : applique ces résumés aux appels importés du projet.
     external_summaries: dict[tuple[str, str], list[dict[str, object]]] = {}
-    module_paths: dict[Path, str] = {}
     for python_path in python_paths:
         relative = python_path.relative_to(root) if directory_scan else Path(python_path.name)
         module_name = ".".join(relative.with_suffix("").parts)
         if module_name.endswith(".__init__"):
             module_name = module_name[:-9]
-        module_paths[python_path] = module_name
         try:
-            tree = ast.parse(python_path.read_text(encoding="utf-8", errors="replace"), filename=str(python_path))
+            tree = ast.parse(
+                python_path.read_text(encoding="utf-8", errors="replace"),
+                filename=str(python_path),
+            )
         except (SyntaxError, UnicodeError, OSError):
             continue
-        probe_result = ScanResult()
-        _Visitor(str(python_path), probe_result).visit(tree)
-        for function_name, summaries in _VisitorSummaries(probe_result, tree, str(python_path)).items():
+        summary_visitor = _Visitor(str(python_path), ScanResult())
+        summary_visitor.visit(tree)
+        for function_name, summaries in summary_visitor.function_taint_summaries.items():
             external_summaries[(module_name, function_name)] = summaries
 
     for python_path in python_paths:
