@@ -1660,6 +1660,13 @@ class _Visitor(ast.NodeVisitor):
         elif module == "urllib.request" and method in {"urlopen", "urlretrieve"}:
             is_http_sink = True
             url_expression = node.args[0] if node.args else None
+        elif module == "http.client" and method in {"HTTPConnection", "HTTPSConnection"}:
+            # Le nom d'hôte est une destination réseau contrôlable, même sans URL complète.
+            is_http_sink = True
+            url_expression = node.args[0] if node.args else next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "host"),
+                None,
+            )
         elif module == "aiohttp" and method in {"request", "get", "post", "put", "patch", "delete", "head", "options"}:
             is_http_sink = True
             url_index = 1 if method == "request" else 0
@@ -1717,7 +1724,7 @@ class _Visitor(ast.NodeVisitor):
 
         if is_http_sink:
             for keyword in node.keywords:
-                if keyword.arg in {"url", "uri"}:
+                if keyword.arg in {"url", "uri", "host"}:
                     url_expression = keyword.value
                     break
             if url_expression is not None and self._contains_request_path(url_expression):
