@@ -1930,3 +1930,108 @@ def test_does_not_flag_jinja_environment_without_explicit_autoescape_setting(tmp
         "env = Environment()\n",
     )
     assert "XSS-010" not in findings
+
+
+# Regression coverage for security rules that are not part of the main taint-analysis suite.
+
+def test_detects_csrf_exempt_import_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from django.views.decorators.csrf import csrf_exempt as skip_csrf\\n"
+        "@skip_csrf\\n"
+        "def update_profile(request):\\n"
+        "    pass\\n",
+    )
+    assert "CSRF-001" in findings
+
+
+def test_does_not_flag_non_csrf_decorator(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def csrf_exempt(func):\\n"
+        "    return func\\n"
+        "@csrf_exempt\\n"
+        "def update_profile(request):\\n"
+        "    pass\\n",
+    )
+    assert "CSRF-001" not in findings
+
+
+def test_detects_open_redirect_from_flask_request_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import redirect as go_to\\n"
+        "from flask import request as incoming\\n"
+        "def next_page():\\n"
+        "    return go_to(incoming.args.get('next'))\\n",
+    )
+    assert "REDIR-001" in findings
+
+
+def test_does_not_flag_static_redirect_destination(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import redirect\\n"
+        "def home():\\n"
+        "    return redirect('/dashboard')\\n",
+    )
+    assert "REDIR-001" not in findings
+
+
+def test_detects_sax_external_entities_enabled(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from xml.sax import make_parser\\n"
+        "from xml.sax.handler import feature_external_ges\\n"
+        "parser = make_parser()\\n"
+        "parser.setFeature(feature_external_ges, True)\\n",
+    )
+    assert "XXE-001" in findings
+
+
+def test_detects_lxml_external_entity_resolution(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from lxml import etree\\n"
+        "parser = etree.XMLParser(resolve_entities=True)\\n",
+    )
+    assert "XXE-001" in findings
+
+
+def test_does_not_flag_hardened_lxml_parser(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from lxml import etree\\n"
+        "parser = etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True)\\n",
+    )
+    assert "XXE-001" not in findings
+
+
+def test_detects_sensitive_cookie_missing_security_attributes(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "response.set_cookie('session_token', token)\\n",
+    )
+    assert "COOKIE-001" in findings
+
+
+def test_does_not_flag_sensitive_cookie_with_security_attributes(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "response.set_cookie('session_token', token, secure=True, httponly=True, samesite='Lax')\\n",
+    )
+    assert "COOKIE-001" not in findings
+
+
+def test_upload_size_limit_is_checked_across_python_modules(tmp_path):
+    (tmp_path / "uploads.py").write_text(
+        "def upload():\\n"
+        "    return request.files['file']\\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "settings.py").write_text(
+        "app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024\\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(tmp_path)
+    assert not any(f.rule == "UPLOAD-003" for f in result.findings)
