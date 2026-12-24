@@ -317,6 +317,22 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
     """Create the read-only local dashboard; English is the default language."""
     app = Flask(__name__)
     app.config["SECRET_KEY"] = None
+
+    @app.after_request
+    def add_security_headers(response: Response) -> Response:
+        """Harden responses that may contain locally stored scan information."""
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'none'; base-uri 'none'; object-src 'none'; "
+            "frame-ancestors 'none'; form-action 'self'; img-src 'none'; "
+            "connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+        )
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
     app.config["JSON_AS_ASCII"] = False
     directory = Path(history_dir or default_history_dir()).expanduser()
     default_language = normalize_language(language)

@@ -309,3 +309,25 @@ def test_dashboard_exports_filtered_history_as_formula_safe_csv(tmp_path):
     assert "'=HYPERLINK(" in csv_text
     assert "/projects/other" not in csv_text
     assert "Scan ID,Date UTC,Target,Risk level,Findings" in csv_text
+
+
+def test_dashboard_sets_security_and_no_store_headers(tmp_path):
+    scan_id = save_report(sample_report(), tmp_path)
+    client = create_app(tmp_path).test_client()
+
+    responses = (
+        client.get("/"),
+        client.get(f"/scan/{scan_id}"),
+        client.get("/export.csv"),
+    )
+    for response in responses:
+        assert response.status_code == 200
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert response.headers["Referrer-Policy"] == "no-referrer"
+        assert response.headers["Cache-Control"] == "no-store"
+        assert "default-src 'none'" in response.headers["Content-Security-Policy"]
+        assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
+        assert response.headers["Permissions-Policy"] == (
+            "camera=(), microphone=(), geolocation=()"
+        )
