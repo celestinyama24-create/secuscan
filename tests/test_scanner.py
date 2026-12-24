@@ -1480,16 +1480,17 @@ def test_does_not_flag_parameterized_instance_attribute_with_literal_augmented_a
     assert "SQLI-002" not in findings
 
 
+
 def test_detects_sql_injection_through_annotated_instance_attribute(tmp_path):
     findings = _scan(
         tmp_path,
-        "class QueryHolder:\\n"
-        "    pass\\n"
-        "\\n"
-        "def run(user_input):\\n"
-        "    holder = QueryHolder()\\n"
-        "    holder.query: str = f\\"SELECT * FROM users WHERE name = '{user_input}'\\"\\n"
-        "    cursor.execute(holder.query)\\n",
+        "class QueryHolder:\n"
+        "    pass\n"
+        "\n"
+        "def run(user_input):\n"
+        "    holder = QueryHolder()\n"
+        "    holder.query: str = f\"SELECT * FROM users WHERE name = '{user_input}'\"\n"
+        "    cursor.execute(holder.query)\n",
     )
     assert "SQLI-001" in findings
 
@@ -1497,13 +1498,13 @@ def test_detects_sql_injection_through_annotated_instance_attribute(tmp_path):
 def test_does_not_flag_parameterized_annotated_instance_attribute(tmp_path):
     findings = _scan(
         tmp_path,
-        "class QueryHolder:\\n"
-        "    pass\\n"
-        "\\n"
-        "def run(user_input):\\n"
-        "    holder = QueryHolder()\\n"
-        "    holder.query: str = \\"SELECT * FROM users WHERE name = ?\\"\\n"
-        "    cursor.execute(holder.query, (user_input,))\\n",
+        "class QueryHolder:\n"
+        "    pass\n"
+        "\n"
+        "def run(user_input):\n"
+        "    holder = QueryHolder()\n"
+        "    holder.query: str = \"SELECT * FROM users WHERE name = ?\"\n"
+        "    cursor.execute(holder.query, (user_input,))\n",
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
