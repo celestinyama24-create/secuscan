@@ -1290,7 +1290,16 @@ class _Visitor(ast.NodeVisitor):
                 if isinstance(argument, ast.Constant):
                     continue
                 if summary.get("sql_constructed"):
-                    items.update(returned_items)
+                    # A helper may mutate a container using another parameter.
+                    # Only propagate its returned taint when an actual argument
+                    # at the call site is dynamic; literal trusted values must
+                    # not inherit the helper's potential taint.
+                    call_has_dynamic_input = any(
+                        self._contains_dynamic_sql(value)
+                        for value in [*node.args, *(keyword.value for keyword in node.keywords)]
+                    )
+                    if call_has_dynamic_input:
+                        items.update(returned_items)
                     continue
                 if argument is not None and self._contains_dynamic_sql(argument):
                     items.update(returned_items)
@@ -1345,7 +1354,12 @@ class _Visitor(ast.NodeVisitor):
                     if isinstance(argument, ast.Constant):
                         continue
                     if summary.get("sql_constructed"):
-                        return True
+                        if any(
+                            self._contains_dynamic_sql(value, seen | {target})
+                            for value in [*item.args, *(keyword.value for keyword in item.keywords)]
+                        ):
+                            return True
+                        continue
                     if argument is not None and self._contains_dynamic_sql(argument, seen | {target}):
                         return True
         return False
@@ -1398,6 +1412,13 @@ class _Visitor(ast.NodeVisitor):
                     if argument is None:
                         argument = next((kw.value for kw in item.keywords if kw.arg == summary["name"]), None)
                     if isinstance(argument, (ast.Dict, ast.List, ast.Tuple)) and not self._container_sql_items(argument):
+                        continue
+                    if isinstance(argument, ast.Constant):
+                        continue
+                    if summary.get("sql_constructed") and not any(
+                        self._contains_dynamic_sql(value)
+                        for value in [*item.args, *(keyword.value for keyword in item.keywords)]
+                    ):
                         continue
                     if not isinstance(argument, ast.Constant):
                         return summary.get("sql_kind", "concaténation/formatage")
