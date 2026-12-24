@@ -1965,6 +1965,23 @@ class _Visitor(ast.NodeVisitor):
                     "Utiliser render_template() avec un fichier de template statique ; ne jamais construire le modèle à partir de données non fiables ni désactiver l'échappement.",
                 )
 
+        # Jinja2 n'active pas automatiquement l'échappement HTML lorsqu'il
+        # est utilisé directement : une configuration explicitement désactivée
+        # doit donc être signalée, y compris avec l'environnement sandboxé.
+        if module in {"jinja2", "jinja2.environment", "jinja2.sandbox"} and method in {
+            "Environment", "SandboxedEnvironment", "NativeEnvironment"
+        }:
+            autoescape = next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "autoescape"),
+                None,
+            )
+            if isinstance(autoescape, ast.Constant) and autoescape.value is False:
+                self._flag(
+                    node, "XSS-010", SEV_MEDIUM,
+                    "L'environnement Jinja2 désactive explicitement l'auto-échappement HTML.",
+                    "Activer autoescape=True ou utiliser select_autoescape pour les templates HTML/XML.",
+                )
+
         if module == "yaml" and method in {"load", "unsafe_load"}:
             safe_loader_names = {("yaml", "SafeLoader"), ("yaml", "CSafeLoader")}
             is_safe = any(
