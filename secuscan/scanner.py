@@ -757,8 +757,10 @@ class _Visitor(ast.NodeVisitor):
     def _is_csrf_exempt_decorator(self, node: ast.AST) -> bool:
         target = node.func if isinstance(node, ast.Call) else node
         if isinstance(target, ast.Name):
-            imported = self.imported_names.get(target.id, target.id)
-            return imported.rsplit(".", 1)[-1] == "csrf_exempt"
+            # Ne signaler que le décorateur réellement importé depuis Django ;
+            # une fonction locale portant le même nom n'est pas une exemption CSRF.
+            imported = self.imported_names.get(target.id)
+            return imported is not None and imported.rsplit(".", 1)[-1] == "csrf_exempt"
         return isinstance(target, ast.Attribute) and target.attr == "csrf_exempt"
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:  # noqa: N802
