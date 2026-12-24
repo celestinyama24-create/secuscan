@@ -1674,6 +1674,11 @@ class _Visitor(ast.NodeVisitor):
         elif module == "urllib3" and method == "request":
             is_http_sink = True
             url_expression = node.args[1] if len(node.args) > 1 else None
+        elif module == "socket" and method == "create_connection":
+            # socket.create_connection() reçoit (host, port) ; le tuple doit
+            # être inspecté pour suivre une destination contrôlée par la requête.
+            is_http_sink = True
+            url_expression = node.args[0] if node.args else None
 
         # Couvre les appels chaînés aiohttp.ClientSession().get(...) et
         # urllib3.PoolManager().request(...), sans supposer le type de tout objet.
@@ -1721,12 +1726,6 @@ class _Visitor(ast.NodeVisitor):
             elif receiver_module == "urllib3" and receiver_method == "PoolManager" and method == "request":
                 is_http_sink = True
                 url_expression = node.args[1] if len(node.args) > 1 else None
-            elif module == "socket" and method == "create_connection":
-                # socket.create_connection() accepte une adresse (host, port) ;
-                # le tuple entier doit être vérifié pour suivre le host non fiable.
-                is_http_sink = True
-                url_expression = node.args[0] if node.args else None
-
         if is_http_sink:
             for keyword in node.keywords:
                 if keyword.arg in {"url", "uri", "host"}:
