@@ -403,25 +403,25 @@ def test_does_not_flag_static_http_client_connection_host(tmp_path):
 
 def test_detects_ssrf_through_socket_create_connection(tmp_path):
     source = (
-        "import socket\\n"
-        "from flask import request\\n"
-        "socket.create_connection((request.args.get('host'), 443))\\n"
+        "import socket\n"
+        "from flask import request\n"
+        "socket.create_connection((request.args.get('host'), 443))\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
 
 def test_detects_ssrf_through_aliased_socket_create_connection(tmp_path):
     source = (
-        "from socket import create_connection as connect\\n"
-        "from flask import request\\n"
-        "connect((request.args.get('host'), 443))\\n"
+        "from socket import create_connection as connect\n"
+        "from flask import request\n"
+        "connect((request.args.get('host'), 443))\n"
     )
     assert "SSRF-001" in _rules(tmp_path, source)
 
 
 def test_does_not_flag_static_socket_create_connection(tmp_path):
     source = (
-        "import socket\\n"
-        "socket.create_connection(('api.example.com', 443))\\n"
+        "import socket\n"
+        "socket.create_connection(('api.example.com', 443))\n"
     )
     assert "SSRF-001" not in _rules(tmp_path, source)
