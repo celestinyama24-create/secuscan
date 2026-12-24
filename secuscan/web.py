@@ -339,6 +339,7 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
             risk_options=risk_options,
             total_findings=total_findings,
             high_risk=high_risk,
+            trend_scans=trend_scans,
             report=None,
         )
         return render_template_string(DASHBOARD_TEMPLATE, **context)
