@@ -1355,3 +1355,45 @@ def test_does_not_flag_static_parameterized_query_through_local_aliases_and_bran
     )
     assert "SQLI-001" not in findings
     assert "SQLI-002" not in findings
+
+
+def test_detects_sql_injection_through_try_except_local_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_query(value):\\n"
+        "    try:\\n"
+        "        query = f\\"SELECT * FROM users WHERE name = '{value}'\\"\\n"
+        "    except ValueError:\\n"
+        "        query = \\"SELECT * FROM users WHERE name = '%s'\\" % value\\n"
+        "    statement = query\\n"
+        "    return statement\\n"
+        "\\n"
+        "def run(user_input):\\n"
+        "    cursor.execute(build_query(user_input))\\n",
+    )
+    assert {"SQLI-001", "SQLI-002"} & findings.keys()
+
+
+def test_detects_sql_injection_from_query_extended_inside_loop(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def run(user_input, columns):\\n"
+        "    query = \\"SELECT * FROM users WHERE 1=1\\"\\n"
+        "    for column in columns:\\n"
+        "        query = query + f\\" AND {column} = '{user_input}'\\"\\n"
+        "    cursor.execute(query)\\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_does_not_flag_static_query_extended_with_bound_parameters_in_loop(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def run(user_input, values):\\n"
+        "    query = \\"SELECT * FROM users WHERE name = ?\\"\\n"
+        "    for value in values:\\n"
+        "        query = query + \\" AND email = ?\\"\\n"
+        "    cursor.execute(query, (user_input,))\\n",
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
