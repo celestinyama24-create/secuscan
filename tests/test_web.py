@@ -284,3 +284,28 @@ def test_dashboard_has_premium_responsive_theme_controls(tmp_path):
     assert 'secuscan-theme' in page
     assert '@media (max-width:720px)' in page
     assert 'prefers-reduced-motion:reduce' in page
+
+
+def test_dashboard_exports_filtered_history_as_formula_safe_csv(tmp_path):
+    malicious = sample_report()
+    malicious["target"] = '=HYPERLINK("https://example.test","open")'
+    save_report(malicious, tmp_path)
+
+    other = sample_report()
+    other["target"] = "/projects/other"
+    other["summary"]["risk_level"] = "faible"
+    save_report(other, tmp_path)
+
+    client = create_app(tmp_path).test_client()
+    page = client.get("/?lang=fr&q=HYPERLINK").get_data(as_text=True)
+    assert "Exporter en CSV" in page
+    assert "/export.csv?lang=fr&amp;q=HYPERLINK" in page
+
+    response = client.get("/export.csv?q=HYPERLINK")
+    assert response.status_code == 200
+    assert response.mimetype == "text/csv"
+    assert response.headers["Content-Disposition"] == 'attachment; filename="secuscan-history.csv"'
+    csv_text = response.get_data(as_text=True)
+    assert "'=HYPERLINK(" in csv_text
+    assert "/projects/other" not in csv_text
+    assert "Scan ID,Date UTC,Target,Risk level,Findings" in csv_text
