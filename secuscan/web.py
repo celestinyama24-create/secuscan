@@ -308,7 +308,7 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
                 risk=risk_filter or None, page=number,
             )
 
-        trend_source = list(reversed(recent_scans[:10]))
+        trend_source = list(reversed(filtered_scans[:10]))
         max_trend_findings = max((scan["total_findings"] for scan in trend_source), default=0)
         trend_scans = [
             {
