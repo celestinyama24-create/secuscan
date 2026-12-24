@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+from copy import deepcopy
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -598,7 +599,7 @@ class _Visitor(ast.NodeVisitor):
             "http_client_types", "http_client_attrs",
         )
         return {
-            name: getattr(self, name).copy()
+            name: deepcopy(getattr(self, name))
             for name in names
         }
 
@@ -1275,6 +1276,27 @@ class _Visitor(ast.NodeVisitor):
             before = baseline[name]
             body = body_state[name]
             otherwise = else_state[name]
+            if name == "instance_path_attrs":
+                merged_path_attrs: dict[str, set[str]] = {}
+                for branch in (body, otherwise):
+                    for instance, attrs in branch.items():
+                        merged_path_attrs.setdefault(instance, set()).update(attrs)
+                self.instance_path_attrs = merged_path_attrs
+                continue
+            if name == "instance_sql_attrs":
+                merged_sql_attrs: dict[str, dict[str, str]] = {}
+                for branch in (body, otherwise):
+                    for instance, attrs in branch.items():
+                        target_attrs = merged_sql_attrs.setdefault(instance, {})
+                        for attribute, kind in attrs.items():
+                            previous = target_attrs.get(attribute)
+                            target_attrs[attribute] = (
+                                "f-string"
+                                if "f-string" in {previous, kind}
+                                else "concaténation/formatage"
+                            )
+                self.instance_sql_attrs = merged_sql_attrs
+                continue
             if isinstance(before, set):
                 if name == "static_template_names":
                     # Un modèle n'est statique après la condition que s'il l'est
