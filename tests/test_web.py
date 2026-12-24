@@ -321,12 +321,12 @@ def test_dashboard_exports_filtered_history_as_formula_safe_csv(tmp_path):
     "+1+1",
     "-1+1",
     "@SUM(A1:A2)",
-    "\\t=1+1",
-    "\\r=1+1",
-    "\\n=1+1",
+    "\t=1+1",
+    "\r=1+1",
+    "\n=1+1",
     "  =1+1",
-    " \\t=1+1",
-    "\\ufeff=1+1",
+    " \t=1+1",
+    "\ufeff=1+1",
 ])
 def test_dashboard_csv_neutralizes_formula_prefixes_after_whitespace(tmp_path, target):
     report = sample_report()
@@ -335,7 +335,7 @@ def test_dashboard_csv_neutralizes_formula_prefixes_after_whitespace(tmp_path, t
 
     response = create_app(tmp_path).test_client().get("/export.csv")
     assert response.status_code == 200
-    rows = list(csv.reader(response.get_data(as_text=True).lstrip("\\ufeff").splitlines()))
+    rows = list(csv.reader(io.StringIO(response.get_data(as_text=True).lstrip("\ufeff"))))
     assert rows[1][2] == "'" + target
 
 
