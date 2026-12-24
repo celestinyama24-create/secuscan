@@ -1566,3 +1566,25 @@ def test_reassignment_clears_dynamic_dictionary_item(tmp_path):
     assert "SQLI-002" not in findings
 
 
+
+def test_detects_sql_injection_assigned_into_dictionary_after_creation(tmp_path):
+    findings = _scan(tmp_path, "def run(user_input):\n    queries = {}\n    queries['search'] = f\"SELECT * FROM users WHERE name = '{user_input}'\"\n    cursor.execute(queries['search'])\n")
+    assert "SQLI-001" in findings
+
+
+def test_clears_dictionary_item_taint_when_replaced_with_parameterized_query(tmp_path):
+    findings = _scan(tmp_path, "def run(user_input):\n    queries = {}\n    queries['search'] = f\"SELECT * FROM users WHERE name = '{user_input}'\"\n    queries['search'] = 'SELECT * FROM users WHERE name = ?'\n    cursor.execute(queries['search'], (user_input,))\n")
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
+
+
+def test_detects_sql_injection_appended_to_dictionary_item(tmp_path):
+    findings = _scan(tmp_path, "def run(user_input):\n    queries = {'search': 'SELECT * FROM users WHERE 1=1'}\n    queries['search'] += f\" AND name = '{user_input}'\"\n    cursor.execute(queries['search'])\n")
+    assert "SQLI-001" in findings
+
+
+def test_detects_sql_injection_assigned_into_list_after_creation(tmp_path):
+    findings = _scan(tmp_path, "def run(user_input):\n    queries = []\n    queries[0] = f\"SELECT * FROM users WHERE name = '{user_input}'\"\n    cursor.execute(queries[0])\n")
+    assert "SQLI-001" in findings
+
+
