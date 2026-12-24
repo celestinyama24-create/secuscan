@@ -83,7 +83,8 @@ def _sql_expression_kind(node: ast.AST) -> Optional[str]:
 
 
 class _Visitor(ast.NodeVisitor):
-    def __init__(self, filename: str, result: ScanResult) -> None:
+    def __init__(self, filename: str, result: ScanResult, external_function_taint_summaries: dict[tuple[str, str], list[dict[str, object]]] | None = None) -> None:
+        self.external_function_taint_summaries = external_function_taint_summaries or {}
         self.filename = filename
         self.result = result
         self.dynamic_sql_names: dict[str, str] = {}
@@ -1648,8 +1649,9 @@ class _Visitor(ast.NodeVisitor):
 
         # Une fonction locale peut transmettre un paramètre à un sink.
         # Le signal n'est propagé que si l'argument réel est lui-même contaminé.
-        if module is None and method in self.function_taint_summaries:
-            for summary in self.function_taint_summaries[method]:
+        imported_summaries = self.external_function_taint_summaries.get((module or "", method or ""), [])
+        local_summaries = self.function_taint_summaries.get(method or "", []) if module is None else []
+        for summary in [*local_summaries, *imported_summaries]:
                 index = summary["index"]
                 parameter_name = summary["name"]
                 argument = node.args[index] if index < len(node.args) else None
@@ -2092,7 +2094,11 @@ class _Visitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def scan_python_file(path: Path, result: ScanResult) -> None:
+def scan_python_file(
+    path: Path,
+    result: ScanResult,
+    external_function_taint_summaries: dict[tuple[str, str], list[dict[str, object]]] | None = None,
+) -> None:
     try:
         source = path.read_text(encoding="utf-8", errors="replace")
         tree = ast.parse(source, filename=str(path))
@@ -2109,7 +2115,7 @@ def scan_python_file(path: Path, result: ScanResult) -> None:
             "Vérifier les droits de lecture et relancer l'analyse.",
         )
         return
-    _Visitor(str(path), result).visit(tree)
+    _Visitor(str(path), result, external_function_taint_summaries).visit(tree)
 
 
 def scan_template_file(path: Path, result: ScanResult) -> None:
@@ -2285,6 +2291,15 @@ def _flask_upload_size_limit_status(path: Path) -> tuple[bool, bool, int | None]
     return has_upload, limit_declared, first_line if has_upload else None
 
 
+
+
+def _VisitorSummaries(result: ScanResult, tree: ast.Module, filename: str) -> dict[str, list[dict[str, object]]]:
+    """Construit les résumés de paramètres d'un module sans conserver ses constats."""
+    visitor = _Visitor(filename, ScanResult())
+    visitor.visit(tree)
+    return visitor.function_taint_summaries
+
+
 def scan_directory(root: Path) -> ScanResult:
     """Analyse un fichier unique ou récursivement un répertoire."""
     result = ScanResult()
@@ -2305,7 +2320,6 @@ def scan_directory(root: Path) -> ScanResult:
             continue
         if path.suffix.lower() == ".py":
             python_paths.append(path)
-            scan_python_file(path, result)
         elif path.suffix.lower() in {".html", ".htm", ".jinja", ".jinja2", ".j2"}:
             scan_template_file(path, result)
         elif (
@@ -2313,6 +2327,28 @@ def scan_directory(root: Path) -> ScanResult:
             or path.suffix.lower() in {".env", ".yaml", ".yml", ".json"}
         ):
             scan_config_file(path, result)
+
+    # Premier passage : calcule les résumés de fonctions pour chaque module.
+    # Deuxième passage : applique ces résumés aux appels importés du projet.
+    external_summaries: dict[tuple[str, str], list[dict[str, object]]] = {}
+    module_paths: dict[Path, str] = {}
+    for python_path in python_paths:
+        relative = python_path.relative_to(root) if directory_scan else Path(python_path.name)
+        module_name = ".".join(relative.with_suffix("").parts)
+        if module_name.endswith(".__init__"):
+            module_name = module_name[:-9]
+        module_paths[python_path] = module_name
+        try:
+            tree = ast.parse(python_path.read_text(encoding="utf-8", errors="replace"), filename=str(python_path))
+        except (SyntaxError, UnicodeError, OSError):
+            continue
+        probe_result = ScanResult()
+        _Visitor(str(python_path), probe_result).visit(tree)
+        for function_name, summaries in _VisitorSummaries(probe_result, tree, str(python_path)).items():
+            external_summaries[(module_name, function_name)] = summaries
+
+    for python_path in python_paths:
+        scan_python_file(python_path, result, external_summaries)
 
     # Une limite Flask peut être définie dans un autre module du projet.
     # On vérifie donc l'ensemble des fichiers Python analysés avant de signaler.
