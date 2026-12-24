@@ -71,6 +71,8 @@ def _run_pip_audit(command: list[str], source: Path, timeout: int) -> dict:
     # pip-audit renvoie 1 lorsqu'il trouve des vulnérabilités ; son JSON reste exploitable.
     if completed.returncode not in (0, 1):
         detail = (completed.stderr or completed.stdout or "Erreur inconnue").strip()
+        if "No module named pip_audit" in detail or "No module named 'pip_audit'" in detail:
+            raise DependencyAuditError("pip-audit-unavailable")
         raise DependencyAuditError(f"pip-audit a échoué pour {source} : {detail}")
     try:
         payload = json.loads(completed.stdout or "{}")
