@@ -23,7 +23,7 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 | `SEC-002` | Critique | Identifiants intégrés dans une URL de base de données |
 | `CMD-001/002/003` | Critique / Haute | Injection de commandes (`os.system`, `subprocess` avec `shell=True`, `os.popen`, `asyncio.create_subprocess_shell`) |
 | `XSS-001/002/003/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, réponses HTML Flask/Django contenant des données de requête, filtre `|safe`) |
-| `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
+| `DESER-001/002` | Haute | Désérialisation non sûre (YAML non sûr, `pickle`, `dill`, `cloudpickle`, `joblib`, `shelve`, `torch.load` sans `weights_only=True`, `numpy.load` avec `allow_pickle=True`) |
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
 | `SSRF-001` | Haute | URL issue d'une requête transmise à `requests`, `httpx`, `urllib.request`, `aiohttp` ou `urllib3` (selon les formes d'appel reconnues) |
 | `REDIR-001` | Moyenne | Redirection Flask/Django dont la destination provient d'une donnée de requête |
