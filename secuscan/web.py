@@ -168,7 +168,7 @@ DASHBOARD_TEMPLATE = """
     {% endfor %}
   {% else %}
     <div class="grid">
-      <div class="metric"><strong>{{ scans|length }}</strong><span>{{ labels['web.scans_recorded'] }}</span></div>
+      <div class="metric"><strong>{{ filtered_scans|length }}</strong><span>{{ labels['web.scans_recorded'] }}</span></div>
       <div class="metric"><strong>{{ total_findings }}</strong><span>{{ labels['web.findings_last_scans'] }}</span></div>
       <div class="metric"><strong>{{ high_risk }}</strong><span>{{ labels['web.high_risk_scans'] }}</span></div>
     </div>
@@ -322,7 +322,6 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
     def dashboard():
         locale = normalize_language(request.args.get("lang", default_language))
         scans = list_history(directory)
-        recent_scans = scans[:20]
         search_query = request.args.get("q", "").strip()[:120]
         risk_filter = request.args.get("risk", "").strip().lower()
         risk_groups = {
@@ -340,6 +339,7 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
             if (not search_query or search_query.casefold() in str(scan.get("target", "")).casefold())
             and (not risk_filter or str(scan.get("risk_level", "")).casefold() in risk_groups[risk_filter])
         ]
+        recent_scans = filtered_scans[:20]
         risk_options = [
             (value, translate("web.risk." + key, locale))
             for value, key in (
