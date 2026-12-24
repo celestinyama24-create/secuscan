@@ -12,7 +12,7 @@ Le tableau de bord local est disponible en anglais par défaut, en français, en
 - `http://127.0.0.1:5000/?lang=es`
 - `http://127.0.0.1:5000/?lang=de`
 
-Les pages de détail conservent la langue du rapport enregistré par défaut, mais le paramètre `?lang=en`, `?lang=fr`, `?lang=es` ou `?lang=de` permet de la remplacer. L'historique est paginé par 20 analyses par page ; la recherche par cible et le filtre de risque s'appliquent à tout l'historique et restent conservés lors du changement de page. Le tableau de bord reste en lecture seule et écoute uniquement sur `127.0.0.1`.
+Les pages de détail conservent la langue du rapport enregistré par défaut, mais le paramètre `?lang=en`, `?lang=fr`, `?lang=es` ou `?lang=de` permet de la remplacer. L'historique est paginé par 20 analyses par page ; la recherche par cible et le filtre de risque s'appliquent à tout l'historique et restent conservés lors du changement de page. Une visualisation présente aussi le nombre de constats des 10 dernières analyses, de la plus ancienne à la plus récente ; elle montre une évolution des volumes, pas un score de sécurité. Le tableau de bord reste en lecture seule et écoute uniquement sur `127.0.0.1`.
 
 ## Ce que SecuScan détecte
 
