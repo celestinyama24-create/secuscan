@@ -888,17 +888,29 @@ class _Visitor(ast.NodeVisitor):
         elif (
             isinstance(node.target, ast.Attribute)
             and isinstance(node.target.value, ast.Name)
-            and node.target.value.id in {"self", "cls"}
             and isinstance(node.op, ast.Add)
         ):
-            previous_kind = self.dynamic_sql_self_attrs.get(node.target.attr)
+            receiver = node.target.value.id
             added_kind = self._dynamic_sql_kind(node.value)
-            if previous_kind or added_kind:
-                self.dynamic_sql_self_attrs[node.target.attr] = (
-                    "f-string"
-                    if "f-string" in {previous_kind, added_kind}
-                    else "concaténation/formatage"
-                )
+            if receiver in {"self", "cls"}:
+                previous_kind = self.dynamic_sql_self_attrs.get(node.target.attr)
+                if previous_kind or added_kind:
+                    self.dynamic_sql_self_attrs[node.target.attr] = (
+                        "f-string"
+                        if "f-string" in {previous_kind, added_kind}
+                        else "concaténation/formatage"
+                    )
+            else:
+                canonical = self._canonical_instance(receiver)
+                if canonical in self.instance_classes:
+                    sql_attrs = self.instance_sql_attrs.setdefault(canonical, {})
+                    previous_kind = sql_attrs.get(node.target.attr)
+                    if previous_kind or added_kind:
+                        sql_attrs[node.target.attr] = (
+                            "f-string"
+                            if "f-string" in {previous_kind, added_kind}
+                            else "concaténation/formatage"
+                        )
         self.generic_visit(node)
 
     def _is_uploaded_files_collection(self, node: ast.AST) -> bool:
