@@ -186,8 +186,8 @@ L'identifiant de chaque analyse est affiché après le scan. L'historique conser
 - La sévérité DEP-001 est fixée à « haute » car le format JSON standard de pip-audit ne fournit pas toujours une sévérité CVSS exploitable. L'identifiant de vulnérabilité et les versions corrigées sont affichés lorsqu'ils sont disponibles.
 - Les constats doivent être vérifiés par un humain avant toute décision de mise en production.
 
-- La règle SSRF couvre plusieurs formes d'appels reconnues à `requests`, `httpx`, `urllib.request.urlopen`, `aiohttp` et `urllib3`. Les sessions conservées dans des variables, les wrappers externes et les flux inter-modules complexes peuvent encore échapper à l'analyse ; le constat ne prouve pas à lui seul l'absence de validation d'hôte ou de redirection.
-- La règle XXE cible l'activation explicite des entités externes SAX ; elle ne couvre pas tous les parseurs XML ni toutes les configurations possibles.
+- La règle SSRF couvre plusieurs formes d'appels reconnues à `requests` (y compris `requests.api`), `httpx`, `urllib.request`, `aiohttp`, `urllib3` (`request` et `urlopen` sur `PoolManager`) ainsi que `http.client` et les sockets. Les wrappers externes et les flux inter-modules complexes peuvent encore échapper à l'analyse ; le constat ne prouve pas à lui seul l'absence de validation d'hôte ou de redirection.
+- La règle XXE cible l'activation explicite des entités externes SAX et les options dangereuses `resolve_entities=True` / `load_dtd=True` de `lxml.etree.XMLParser` ; elle ne couvre pas tous les parseurs XML ni toutes les configurations possibles.
 - `CSRF-001` signale l'exemption `csrf_exempt` mais ne sait pas vérifier si une authentification par jeton ou une autre protection appropriée est appliquée.
 - `REDIR-001` suit les destinations provenant des paramètres de requête vers `redirect()` de Flask ou Django ; il ne valide pas toutes les méthodes de construction d'URL ni les contrôles de redirection externes.
 - `COOKIE-001` cible les noms de cookies qui semblent liés à une session ou à une authentification ; le contexte complet du navigateur et du déploiement doit être vérifié.
