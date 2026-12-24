@@ -425,3 +425,33 @@ def test_does_not_flag_static_socket_create_connection(tmp_path):
         "socket.create_connection(('api.example.com', 443))\n"
     )
     assert "SSRF-001" not in _rules(tmp_path, source)
+
+
+def test_detects_ssrf_through_requests_api_namespace(tmp_path):
+    source = (
+        "import requests\\n"
+        "from flask import request\\n"
+        "requests.api.get(request.args.get('url'))\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_does_not_flag_static_requests_api_url(tmp_path):
+    source = "import requests\\nrequests.api.get('https://example.com/status')\\n"
+    assert "SSRF-001" not in _rules(tmp_path, source)
+
+
+def test_detects_lxml_external_entity_resolution(tmp_path):
+    source = (
+        "from lxml import etree\\n"
+        "parser = etree.XMLParser(resolve_entities=True, load_dtd=True)\\n"
+    )
+    assert "XXE-001" in _rules(tmp_path, source)
+
+
+def test_does_not_flag_lxml_parser_with_external_features_disabled(tmp_path):
+    source = (
+        "from lxml import etree\\n"
+        "parser = etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True)\\n"
+    )
+    assert "XXE-001" not in _rules(tmp_path, source)
