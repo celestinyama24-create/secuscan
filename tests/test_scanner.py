@@ -1859,3 +1859,30 @@ def test_detects_request_path_through_anyio_open_file_alias(tmp_path):
         "        return await stream.read()\n",
     )
     assert "PATH-001" in findings
+
+
+def test_template_autoescape_false_is_reported(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "<div>\n{% autoescape false %}\n{{ user_input }}\n{% endautoescape %}\n",
+        filename="page.html",
+    )
+    assert "XSS-010" in findings
+
+
+def test_template_filter_safe_block_is_reported(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "{% filter safe %}{{ user_input }}{% endfilter %}\n",
+        filename="page.html",
+    )
+    assert "XSS-010" in findings
+
+
+def test_template_autoescape_true_is_not_reported(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "{% autoescape true %}{{ user_input }}{% endautoescape %}\n",
+        filename="page.html",
+    )
+    assert "XSS-010" not in findings
