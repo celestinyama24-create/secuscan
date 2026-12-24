@@ -1238,3 +1238,65 @@ def test_does_not_flag_safe_url_through_chained_requests_or_httpx_clients(tmp_pa
         "httpx.Client().get('https://api.example.com/status')\n",
     )
     assert "SSRF-001" not in findings
+
+
+def test_detects_sql_injection_returned_through_two_helpers(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_query(value):\n"
+        "    return f\"SELECT * FROM users WHERE name = '{value}'\"\n"
+        "\n"
+        "def forward_query(value):\n"
+        "    return build_query(value)\n"
+        "\n"
+        "def run(user_input):\n"
+        "    query = forward_query(user_input)\n"
+        "    cursor.execute(query)\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_detects_sql_injection_through_keyword_only_helper_chain(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_query(*, value):\n"
+        "    return \"SELECT * FROM users WHERE name = '%s'\" % value\n"
+        "\n"
+        "def forward_query(*, item):\n"
+        "    return build_query(value=item)\n"
+        "\n"
+        "def run(user_input):\n"
+        "    cursor.execute(forward_query(item=user_input))\n",
+    )
+    assert "SQLI-002" in findings
+
+
+def test_detects_sql_injection_when_helper_passes_query_to_sink(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def execute_query(statement):\n"
+        "    cursor.execute(statement)\n"
+        "\n"
+        "def build_query(value):\n"
+        "    return f\"SELECT * FROM users WHERE name = '{value}'\"\n"
+        "\n"
+        "def run(user_input):\n"
+        "    execute_query(build_query(user_input))\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_does_not_flag_parameterized_query_returned_through_helpers(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_query():\n"
+        "    return \"SELECT * FROM users WHERE name = ?\"\n"
+        "\n"
+        "def forward_query():\n"
+        "    return build_query()\n"
+        "\n"
+        "def run(user_input):\n"
+        "    cursor.execute(forward_query(), (user_input,))\n",
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
