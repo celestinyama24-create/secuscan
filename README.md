@@ -26,7 +26,7 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 | `DESER-001/002` | Haute | Désérialisation non sûre (YAML non sûr, `pickle`, `dill`, `cloudpickle`, `joblib`, `shelve`, `torch.load` sans `weights_only=True`, `numpy.load` avec `allow_pickle=True`) |
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
 | `SSRF-001` | Haute | URL issue d'une requête transmise à `requests`, `httpx`, `urllib.request`, `aiohttp` ou `urllib3` (selon les formes d'appel reconnues) |
-| `REDIR-001` | Moyenne | Redirection Flask/Django dont la destination provient d'une donnée de requête |
+| `XSS-010` | Moyenne | Désactivation de l'auto-échappement Jinja (`|safe`, `{% filter safe %}`, `{% autoescape false %}`) |\n| `REDIR-001` | Moyenne | Redirection Flask/Django dont la destination provient d'une donnée de requête |
 | `XXE-001` | Haute | Activation explicite des entités XML externes dans un parseur SAX |
 | `CSRF-001` | Moyenne | Vue Django décorée avec `csrf_exempt` (à vérifier selon les protections alternatives) |
 | `COOKIE-001` | Moyenne | Cookie de session/authentification sans attributs `Secure` et/ou `HttpOnly` explicites |
