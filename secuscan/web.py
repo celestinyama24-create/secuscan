@@ -64,6 +64,14 @@ DASHBOARD_TEMPLATE = """
     .filter-button { background:#1c4770; border-color:#2c659a; cursor:pointer; }
     .filter-clear { padding:10px 4px; white-space:nowrap; }
     .result-count { color:var(--muted); margin:0 0 12px; font-size:13px; }
+    .trend { margin:0 0 30px; }
+    .trend-list { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+    .trend-item { display:grid; grid-template-columns:minmax(100px,1fr) 3fr auto; gap:12px; align-items:center; }
+    .trend-target { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:13px; }
+    .trend-track { height:13px; overflow:hidden; border-radius:999px; background:#26364d; }
+    .trend-bar { display:block; height:100%; min-width:2px; border-radius:999px; background:var(--accent); }
+    .trend-value { min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; font-size:13px; }
+    @media (max-width:520px) { .trend-item { grid-template-columns:minmax(90px,1fr) 2fr auto; gap:8px; } }
     .pagination { display:flex; align-items:center; justify-content:space-between;
                   gap:12px; margin:18px 0; flex-wrap:wrap; }
     .page-link { display:inline-block; border:1px solid var(--line); border-radius:9px;
@@ -125,6 +133,21 @@ DASHBOARD_TEMPLATE = """
       <div class="metric"><strong>{{ total_findings }}</strong><span>{{ labels['web.findings_last_scans'] }}</span></div>
       <div class="metric"><strong>{{ high_risk }}</strong><span>{{ labels['web.high_risk_scans'] }}</span></div>
     </div>
+    {% if trend_scans %}
+    <section class="panel trend" aria-labelledby="trend-title">
+      <h2 id="trend-title">{{ labels['web.trend_title'] }}</h2>
+      <p class="muted">{{ labels['web.trend_description'] }}</p>
+      <ol class="trend-list" aria-label="{{ labels['web.trend_title'] }}">
+        {% for scan in trend_scans %}
+        <li class="trend-item">
+          <span class="trend-target" title="{{ scan.target }}">{{ scan.date_label }} · {{ scan.target }}</span>
+          <span class="trend-track" role="img" aria-label="{{ scan.total_findings }} {{ labels['web.col_findings'] }}"><span class="trend-bar" style="width:{{ scan.bar_width }}%"></span></span>
+          <strong class="trend-value">{{ scan.total_findings }}</strong>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
     <h2>{{ labels['web.history_title'] }}</h2>
     <form class="filters" method="get" action="{{ url_for('dashboard') }}">
       <input type="hidden" name="lang" value="{{ language }}">
@@ -199,7 +222,7 @@ _WEB_KEYS = (
     "col_risk", "col_findings", "col_report", "view", "no_scans", "first_scan", "footer",
     "language", "search", "search_placeholder", "filter_risk", "risk_all",
     "apply_filters", "clear_filters", "results_count", "no_filter_results",
-    "pagination", "previous", "next", "page_status",
+    "pagination", "previous", "next", "page_status", "trend_title", "trend_description",
 )
 
 
@@ -285,6 +308,17 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
                 risk=risk_filter or None, page=number,
             )
 
+        trend_source = list(reversed(recent_scans[:10]))
+        max_trend_findings = max((scan["total_findings"] for scan in trend_source), default=0)
+        trend_scans = [
+            {
+                **scan,
+                "date_label": str(scan.get("generated_at", ""))[:10] or "-",
+                "bar_width": round(scan["total_findings"] / max_trend_findings * 100)
+                if max_trend_findings else 0,
+            }
+            for scan in trend_source
+        ]
         total_findings = sum(scan["total_findings"] for scan in recent_scans)
         high_risk = sum(
             scan["risk_level"] in {"critique", "haute", "critical", "high"}
