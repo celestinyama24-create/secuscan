@@ -1588,3 +1588,58 @@ def test_detects_sql_injection_assigned_into_list_after_creation(tmp_path):
     assert "SQLI-001" in findings
 
 
+def test_detects_sql_injection_through_function_returning_dictionary(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def make_queries(name):\n"
+        "    return {'search': f\"SELECT * FROM users WHERE name = '{name}'\"}\n"
+        "cursor.execute(make_queries(user_input)['search'])\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_detects_sql_injection_through_function_returning_list(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def make_queries(name):\n"
+        "    return [f\"SELECT * FROM users WHERE name = '{name}'\"]\n"
+        "queries = make_queries(user_input)\n"
+        "cursor.execute(queries[0])\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_detects_sql_injection_through_function_mutating_and_returning_dictionary(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_queries(queries, name):\n"
+        "    queries['search'] = f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "    return queries\n"
+        "queries = build_queries({}, user_input)\n"
+        "cursor.execute(queries['search'])\n",
+    )
+    assert "SQLI-001" in findings
+
+
+def test_does_not_flag_parameterized_query_returned_in_dictionary(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def make_queries(user_id):\n"
+        "    return {'search': 'SELECT * FROM users WHERE id = ?'}\n"
+        "cursor.execute(make_queries(user_id)['search'], (user_id,))\n",
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
+
+
+def test_does_not_flag_container_mutation_unrelated_to_dynamic_parameter(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "def build_queries(queries, name):\n"
+        "    queries['search'] = f\"SELECT * FROM users WHERE name = '{name}'\"\n"
+        "    return queries\n"
+        "queries = build_queries({}, 'trusted-name')\n"
+        "cursor.execute(queries['search'])\n",
+    )
+    assert "SQLI-001" not in findings
+    assert "SQLI-002" not in findings
