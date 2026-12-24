@@ -876,6 +876,29 @@ class _Visitor(ast.NodeVisitor):
         if isinstance(node.target, ast.Name):
             if self._contains_request_path(node.value) or node.target.id in self.untrusted_path_names:
                 self.untrusted_path_names.add(node.target.id)
+            if isinstance(node.op, ast.Add):
+                previous_kind = self.dynamic_sql_names.get(node.target.id)
+                added_kind = self._dynamic_sql_kind(node.value)
+                if previous_kind or added_kind:
+                    self.dynamic_sql_names[node.target.id] = (
+                        "f-string"
+                        if "f-string" in {previous_kind, added_kind}
+                        else "concaténation/formatage"
+                    )
+        elif (
+            isinstance(node.target, ast.Attribute)
+            and isinstance(node.target.value, ast.Name)
+            and node.target.value.id in {"self", "cls"}
+            and isinstance(node.op, ast.Add)
+        ):
+            previous_kind = self.dynamic_sql_self_attrs.get(node.target.attr)
+            added_kind = self._dynamic_sql_kind(node.value)
+            if previous_kind or added_kind:
+                self.dynamic_sql_self_attrs[node.target.attr] = (
+                    "f-string"
+                    if "f-string" in {previous_kind, added_kind}
+                    else "concaténation/formatage"
+                )
         self.generic_visit(node)
 
     def _is_uploaded_files_collection(self, node: ast.AST) -> bool:
