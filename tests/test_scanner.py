@@ -1816,3 +1816,46 @@ def test_does_not_flag_numpy_load_with_allow_pickle_false(tmp_path):
 def test_does_not_flag_json_deserialization(tmp_path):
     findings = _scan(tmp_path, "import json\nvalue = json.load(stream)\n")
     assert "DESER-002" not in findings
+
+
+def test_detects_request_path_in_starlette_fileresponse(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from flask import request\\n"
+        "from starlette.responses import FileResponse\\n"
+        "return FileResponse(path=request.args.get('file'))\\n",
+    )
+    assert "PATH-001" in findings
+
+
+def test_does_not_flag_constant_starlette_fileresponse_path(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from starlette.responses import FileResponse\\n"
+        "return FileResponse(path='/srv/public/manual.pdf')\\n",
+    )
+    assert "PATH-001" not in findings
+
+
+def test_detects_request_path_through_aiofiles_open(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import aiofiles\\n"
+        "from flask import request\\n"
+        "async def read():\\n"
+        "    async with aiofiles.open(request.args.get('file')) as stream:\\n"
+        "        return await stream.read()\\n",
+    )
+    assert "PATH-001" in findings
+
+
+def test_detects_request_path_through_anyio_open_file_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from anyio import open_file as open_async\\n"
+        "from flask import request\\n"
+        "async def read():\\n"
+        "    async with await open_async(request.args.get('file')) as stream:\\n"
+        "        return await stream.read()\\n",
+    )
+    assert "PATH-001" in findings
