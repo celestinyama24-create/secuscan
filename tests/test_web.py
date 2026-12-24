@@ -1,4 +1,8 @@
 """Tests du tableau de bord web local SecuScan."""
+import csv
+
+import pytest
+
 from secuscan.history import save_report
 from secuscan.web import create_app
 
