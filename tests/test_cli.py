@@ -136,8 +136,9 @@ def test_cli_warns_when_pip_audit_is_unavailable(tmp_path, capsys, monkeypatch):
     assert main([str(source), "--dependencies", "--json", "--no-history", "--language", "en"]) == 0
 
     import json
-    report = json.loads(capsys.readouterr().out)
-    warning = capsys.readouterr().err
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    warning = captured.err
     assert report["dependency_audit"] == {
         "status": "not_run", "reason": "pip_audit_unavailable"
     }
@@ -149,8 +150,9 @@ def test_cli_warns_when_no_dependency_files_exist(tmp_path, capsys):
     source.write_text("print('safe')\\n", encoding="utf-8")
 
     assert main([str(source), "--dependencies", "--json", "--no-history", "--language", "en"]) == 0
-    report = json.loads(capsys.readouterr().out)
-    warning = capsys.readouterr().err
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    warning = captured.err
     assert report["dependency_audit"]["reason"] == "no_supported_files"
     assert "dependency auditing was not performed" in warning
 
