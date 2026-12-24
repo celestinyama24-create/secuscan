@@ -1229,14 +1229,16 @@ class _Visitor(ast.NodeVisitor):
                 returned_items = summary.get("container_items", {})
                 if not returned_items:
                     continue
-                if summary.get("sql_constructed"):
-                    items.update(returned_items)
-                    continue
                 index = summary.get("index")
                 parameter_name = summary.get("name")
                 argument = node.args[index] if isinstance(index, int) and index < len(node.args) else None
                 if argument is None and parameter_name:
                     argument = next((kw.value for kw in node.keywords if kw.arg == parameter_name), None)
+                if isinstance(argument, ast.Constant):
+                    continue
+                if summary.get("sql_constructed"):
+                    items.update(returned_items)
+                    continue
                 if argument is not None and self._contains_dynamic_sql(argument):
                     items.update(returned_items)
         return items
