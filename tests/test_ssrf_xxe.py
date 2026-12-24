@@ -344,3 +344,30 @@ class CombinedGateway(LeftGateway, RightGateway):
     method, owner = visitor._resolve_class_method_owner("CombinedGateway", "fetch")
     assert method is not None
     assert owner == "RightGateway"
+
+
+
+def test_detects_ssrf_through_urllib_urlretrieve(tmp_path):
+    source = (
+        "from urllib.request import urlretrieve\\n"
+        "from flask import request\\n"
+        "urlretrieve(request.args.get('url'), '/tmp/download')\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_detects_ssrf_through_aliased_urllib_urlretrieve(tmp_path):
+    source = (
+        "from urllib.request import urlretrieve as download\\n"
+        "from flask import request\\n"
+        "download(request.args.get('url'), '/tmp/download')\\n"
+    )
+    assert "SSRF-001" in _rules(tmp_path, source)
+
+
+def test_does_not_flag_static_urllib_urlretrieve(tmp_path):
+    source = (
+        "from urllib.request import urlretrieve\\n"
+        "urlretrieve('https://example.com/file.zip', '/tmp/file.zip')\\n"
+    )
+    assert "SSRF-001" not in _rules(tmp_path, source)
