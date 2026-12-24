@@ -22,7 +22,7 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 | `SEC-001` | Critique | Secret codé en dur (mot de passe, clé API, token) |
 | `SEC-002` | Critique | Identifiants intégrés dans une URL de base de données |
 | `CMD-001/002/003` | Critique / Haute | Injection de commandes (`os.system`, `subprocess` avec `shell=True`, `os.popen`, `asyncio.create_subprocess_shell`) |
-| `XSS-001/002/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, filtre `|safe`) |
+| `XSS-001/002/003/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, réponses HTML Flask/Django contenant des données de requête, filtre `|safe`) |
 | `DESER-001/002` | Haute | Désérialisation non sûre (`yaml.load`, `pickle.loads`) |
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
 | `SSRF-001` | Haute | URL issue d'une requête transmise à `requests`, `httpx`, `urllib.request`, `aiohttp` ou `urllib3` (selon les formes d'appel reconnues) |
