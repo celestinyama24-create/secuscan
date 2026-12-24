@@ -736,7 +736,20 @@ class _Visitor(ast.NodeVisitor):
                         sql_params.setdefault(attr, {})[index] = kind
         # Héritage simple : les résumés du constructeur parent sont repris
         # si le constructeur est hérité ou si le constructeur enfant appelle super().__init__.
-        parent_init = self.class_methods.get(parent_class, {}).get("__init__") if parent_class else None
+        # Le constructeur hérité est le premier __init__ rencontré après
+        # la classe courante dans sa MRO C3, pas nécessairement celui de la
+        # première base directe (qui peut ne pas définir __init__).
+        inherited_init_owner = next(
+            (
+                owner for owner in self.class_mro[node.name][1:]
+                if "__init__" in self.class_methods.get(owner, {})
+            ),
+            None,
+        )
+        parent_init = (
+            self.class_methods.get(inherited_init_owner, {}).get("__init__")
+            if inherited_init_owner else None
+        )
         calls_parent_init = False
         parent_arg_to_child: dict[int, int] = {}
         if initializer is not None and parent_class:
@@ -760,22 +773,24 @@ class _Visitor(ast.NodeVisitor):
                         child_index = next((i for i, arg in enumerate(child_args) if arg.arg == expression.id), None)
                         if child_index is not None:
                             parent_arg_to_child[parent_index] = child_index
-        if parent_class:
+        if inherited_init_owner:
             if initializer is None:
-                direct_path.update(self.class_direct_path_attrs.get(parent_class, set()))
-                direct_sql.update(self.class_direct_sql_attrs.get(parent_class, {}))
-                for attr, indexes in self.class_path_attr_params.get(parent_class, {}).items():
+                # Sans __init__ local, Python hérite du premier constructeur
+                # résolu par la MRO C3, y compris depuis une base secondaire.
+                direct_path.update(self.class_direct_path_attrs.get(inherited_init_owner, set()))
+                direct_sql.update(self.class_direct_sql_attrs.get(inherited_init_owner, {}))
+                for attr, indexes in self.class_path_attr_params.get(inherited_init_owner, {}).items():
                     path_params.setdefault(attr, set()).update(indexes)
-                for attr, indexed in self.class_sql_attr_params.get(parent_class, {}).items():
+                for attr, indexed in self.class_sql_attr_params.get(inherited_init_owner, {}).items():
                     sql_params.setdefault(attr, {}).update(indexed)
             elif calls_parent_init:
-                direct_path.update(self.class_direct_path_attrs.get(parent_class, set()))
-                direct_sql.update(self.class_direct_sql_attrs.get(parent_class, {}))
-                for attr, indexes in self.class_path_attr_params.get(parent_class, {}).items():
+                direct_path.update(self.class_direct_path_attrs.get(inherited_init_owner, set()))
+                direct_sql.update(self.class_direct_sql_attrs.get(inherited_init_owner, {}))
+                for attr, indexes in self.class_path_attr_params.get(inherited_init_owner, {}).items():
                     for parent_index in indexes:
                         if parent_index in parent_arg_to_child:
                             path_params.setdefault(attr, set()).add(parent_arg_to_child[parent_index])
-                for attr, indexed in self.class_sql_attr_params.get(parent_class, {}).items():
+                for attr, indexed in self.class_sql_attr_params.get(inherited_init_owner, {}).items():
                     for parent_index, kind in indexed.items():
                         if parent_index in parent_arg_to_child:
                             sql_params.setdefault(attr, {})[parent_arg_to_child[parent_index]] = kind
