@@ -1957,3 +1957,70 @@ def test_detects_open_redirect_from_aliased_flask_request_proxy(tmp_path):
         "    return go_to(incoming.args.get('next'))\n",
     )
     assert "REDIR-001" in findings
+
+
+def test_detects_ssrf_through_imported_helper_across_modules(tmp_path):
+    (tmp_path / "helpers.py").write_text(
+        "import requests\n"
+        "def fetch_remote(url):\n"
+        "    return requests.get(url)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app.py").write_text(
+        "from flask import request\n"
+        "from helpers import fetch_remote\n"
+        "def view():\n"
+        "    return fetch_remote(request.args.get('url'))\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(tmp_path)
+    assert any(f.rule == "SSRF-001" and f.file.endswith("app.py") for f in result.findings)
+
+
+def test_does_not_flag_imported_helper_with_constant_url(tmp_path):
+    (tmp_path / "helpers.py").write_text(
+        "import requests\n"
+        "def fetch_remote(url):\n"
+        "    return requests.get(url)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app.py").write_text(
+        "from helpers import fetch_remote\n"
+        "def view():\n"
+        "    return fetch_remote('https://example.com/status')\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(tmp_path)
+    assert not any(f.rule == "SSRF-001" for f in result.findings)
+
+
+def test_detects_sql_injection_through_imported_helper_across_modules(tmp_path):
+    (tmp_path / "database.py").write_text(
+        "def execute_query(query):\n"
+        "    cursor.execute(query)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app.py").write_text(
+        "from database import execute_query\n"
+        "def view(user_id):\n"
+        "    execute_query(f'SELECT * FROM users WHERE id = {user_id}')\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(tmp_path)
+    assert any(f.rule in {"SQLI-001", "SQLI-002"} and f.file.endswith("app.py") for f in result.findings)
+
+
+def test_does_not_flag_parameterized_query_through_imported_helper(tmp_path):
+    (tmp_path / "database.py").write_text(
+        "def execute_query(query, params):\n"
+        "    cursor.execute(query, params)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app.py").write_text(
+        "from database import execute_query\n"
+        "def view(user_id):\n"
+        "    execute_query('SELECT * FROM users WHERE id = %s', (user_id,))\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(tmp_path)
+    assert not any(f.rule in {"SQLI-001", "SQLI-002"} for f in result.findings)
