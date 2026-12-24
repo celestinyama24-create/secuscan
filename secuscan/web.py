@@ -318,6 +318,14 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
     app = Flask(__name__)
     app.config["SECRET_KEY"] = None
 
+    @app.before_request
+    def validate_host_header() -> None:
+        """Reject unexpected Host values to prevent DNS-rebinding access."""
+        host = request.host.lower().rstrip(".")
+        hostname = host.rsplit(":", 1)[0] if ":" in host else host
+        if hostname not in {"127.0.0.1", "localhost"}:
+            abort(400)
+
     @app.after_request
     def add_security_headers(response: Response) -> Response:
         """Harden responses that may contain locally stored scan information."""
@@ -455,7 +463,7 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
             writer.writerow(safe_cell(scan.get(key, "")) for key in (
                 "id", "generated_at", "target", "risk_level", "total_findings"
             ))
-        response = Response("\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8")
+        response = Response("\ufeff" + output.getvalue(), content_type="text/csv; charset=utf-8")
         response.headers["Content-Disposition"] = 'attachment; filename="secuscan-history.csv"'
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
