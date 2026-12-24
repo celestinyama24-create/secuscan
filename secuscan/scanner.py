@@ -621,7 +621,17 @@ class _Visitor(ast.NodeVisitor):
                     self.dynamic_sql_container_items[name] = container_items
                 else:
                     self.dynamic_sql_container_items.pop(name, None)
-            self.known_sql_container_keys.pop(name, None)
+                if isinstance(node.value, ast.Dict):
+                    self.known_sql_container_keys[name] = {
+                        key.value for key in node.value.keys
+                        if isinstance(key, ast.Constant) and isinstance(key.value, (str, int))
+                    }
+                elif isinstance(node.value, ast.Name):
+                    self.known_sql_container_keys[name] = self.known_sql_container_keys.get(node.value.id, set()).copy()
+                elif isinstance(node.value, (ast.List, ast.Tuple)):
+                    self.known_sql_container_keys[name] = set(range(len(node.value.elts)))
+                else:
+                    self.known_sql_container_keys.pop(name, None)
                 if self._contains_request_path(node.value):
                     self.untrusted_path_names.add(name)
                 else:
@@ -731,6 +741,7 @@ class _Visitor(ast.NodeVisitor):
         for name in names:
             self.dynamic_sql_names.pop(name, None)
             self.dynamic_sql_container_items.pop(name, None)
+            self.known_sql_container_keys.pop(name, None)
             self.module_aliases.pop(name, None)
             self.imported_names.pop(name, None)
             self.http_client_types.pop(name, None)
