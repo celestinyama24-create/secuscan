@@ -302,9 +302,10 @@ class _Visitor(ast.NodeVisitor):
                 if len(parts) > 1:
                     module += "." + ".".join(parts[1:])
                 return module, func.attr
-            module = self.module_aliases.get(root, root)
-            if len(parts) > 1:
-                module += "." + ".".join(parts[1:])
+            mapped_root = self.module_aliases.get(root, root)
+            module = mapped_root if mapped_root == dotted else mapped_root + (
+                "." + ".".join(parts[1:]) if len(parts) > 1 else ""
+            )
             return module, func.attr
         return None, None
 
