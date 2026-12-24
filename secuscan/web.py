@@ -1,10 +1,12 @@
 """Local, read-only SecuScan dashboard with English/French interface."""
 from __future__ import annotations
 
+import csv
+from io import StringIO
 from pathlib import Path
 from typing import Optional
 
-from flask import Flask, abort, render_template_string, request, url_for
+from flask import Flask, Response, abort, render_template_string, request, url_for
 
 from .history import default_history_dir, list_history, load_history
 from .i18n import normalize_language, translate
@@ -206,6 +208,7 @@ DASHBOARD_TEMPLATE = """
       </div>
       <button class="filter-button" type="submit">{{ labels['web.apply_filters'] }}</button>
       <a class="filter-clear" href="{{ url_for('dashboard', lang=language) }}">{{ labels['web.clear_filters'] }}</a>
+      <a class="filter-clear" href="{{ url_for('export_history', lang=language, q=search_query or None, risk=risk_filter or None) }}">{{ labels['web.export_csv'] }}</a>
     </form>
     <p class="result-count">{{ labels['web.results_count'].format(count=filtered_scans|length) }}</p>
     {% if filtered_scans %}
@@ -275,7 +278,7 @@ _WEB_KEYS = (
     "findings_last_scans", "high_risk_scans", "history_title", "col_date", "col_target",
     "col_risk", "col_findings", "col_report", "view", "no_scans", "first_scan", "footer",
     "language", "search", "search_placeholder", "filter_risk", "risk_all",
-    "apply_filters", "clear_filters", "results_count", "no_filter_results",
+    "apply_filters", "clear_filters", "export_csv", "results_count", "no_filter_results",
     "pagination", "previous", "next", "page_status", "trend_title", "trend_description",
 )
 
@@ -397,6 +400,46 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
             report=None,
         )
         return render_template_string(DASHBOARD_TEMPLATE, **context)
+
+    @app.get("/export.csv")
+    def export_history():
+        """Export the complete filtered history as spreadsheet-safe CSV."""
+        scans = list_history(directory)
+        search_query = request.args.get("q", "").strip()[:120]
+        risk_filter = request.args.get("risk", "").strip().lower()
+        risk_groups = {
+            "critique": {"critique", "critical"},
+            "haute": {"haute", "high"},
+            "moyenne": {"moyenne", "medium"},
+            "faible": {"faible", "low"},
+            "info": {"info"},
+            "none": {"aucun", "none", "inconnu", "unknown"},
+        }
+        if risk_filter not in risk_groups:
+            risk_filter = ""
+        filtered = [
+            scan for scan in scans
+            if (not search_query or search_query.casefold() in str(scan.get("target", "")).casefold())
+            and (not risk_filter or str(scan.get("risk_level", "")).casefold() in risk_groups[risk_filter])
+        ]
+
+        def safe_cell(value):
+            text = str(value if value is not None else "")
+            if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+                return "'" + text
+            return text
+
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(("Scan ID", "Date UTC", "Target", "Risk level", "Findings"))
+        for scan in filtered:
+            writer.writerow(safe_cell(scan.get(key, "")) for key in (
+                "id", "generated_at", "target", "risk_level", "total_findings"
+            ))
+        response = Response("\\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8")
+        response.headers["Content-Disposition"] = 'attachment; filename="secuscan-history.csv"'
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @app.get("/scan/<scan_id>")
     def scan_detail(scan_id: str):
