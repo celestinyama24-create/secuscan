@@ -263,7 +263,8 @@ def test_dashboard_trend_is_limited_to_latest_ten_scans(tmp_path):
         save_report(report, tmp_path)
 
     page = create_app(tmp_path).test_client().get("/").get_data(as_text=True)
-    assert "/projects/trend-00" not in page
-    assert "/projects/trend-01" not in page
-    assert "/projects/trend-02" in page
-    assert "/projects/trend-11" in page
+    trend = page.split('<section class="panel trend"', 1)[1].split("</section>", 1)[0]
+    assert "/projects/trend-00" not in trend
+    assert "/projects/trend-01" not in trend
+    assert "/projects/trend-02" in trend
+    assert "/projects/trend-11" in trend
