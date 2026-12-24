@@ -317,8 +317,12 @@ class _Visitor(ast.NodeVisitor):
         direct_path = any(direct._contains_request_path(expr) for expr in expressions)
         direct_sql = any(direct._contains_dynamic_sql(expr) for expr in expressions)
         direct_container_items: dict[str | int, str] = {}
-        for expression in expressions:
-            direct_container_items.update(direct._container_sql_items(expression))
+        # For parameterized helpers, container taint must be attributed to the
+        # parameter that produced it; a parameter-free summary would taint even
+        # calls made with literal arguments.
+        if not arguments:
+            for expression in expressions:
+                direct_container_items.update(direct._container_sql_items(expression))
         direct_sql_constructed = bool(direct_container_items) or any(
             _sql_expression_kind(expr) is not None
             or any(isinstance(item, ast.Name) and item.id in direct.dynamic_sql_names for item in ast.walk(expr))
