@@ -87,6 +87,7 @@ class _Visitor(ast.NodeVisitor):
         self.filename = filename
         self.result = result
         self.dynamic_sql_names: dict[str, str] = {}
+        self.dynamic_sql_container_items: dict[str, dict[str | int, str]] = {}
         self.module_aliases: dict[str, str] = {}
         self.imported_names: dict[str, str] = {}
         self.static_template_names: set[str] = set()
@@ -431,6 +432,11 @@ class _Visitor(ast.NodeVisitor):
                     self.dynamic_sql_names[target.id] = kind
                 else:
                     self.dynamic_sql_names.pop(target.id, None)
+                container_items = self._container_sql_items(node.value)
+                if container_items:
+                    self.dynamic_sql_container_items[target.id] = container_items
+                else:
+                    self.dynamic_sql_container_items.pop(target.id, None)
                 if is_untrusted_path:
                     self.untrusted_path_names.add(target.id)
                 else:
@@ -511,6 +517,11 @@ class _Visitor(ast.NodeVisitor):
                     self.dynamic_sql_names[name] = kind
                 else:
                     self.dynamic_sql_names.pop(name, None)
+                container_items = self._container_sql_items(node.value)
+                if container_items:
+                    self.dynamic_sql_container_items[name] = container_items
+                else:
+                    self.dynamic_sql_container_items.pop(name, None)
                 if self._contains_request_path(node.value):
                     self.untrusted_path_names.add(name)
                 else:
@@ -590,7 +601,7 @@ class _Visitor(ast.NodeVisitor):
     def _scope_snapshot(self) -> dict[str, object]:
         """Copie les états locaux afin qu'une fonction n'empoisonne pas l'analyse d'une autre."""
         names = (
-            "dynamic_sql_names", "module_aliases", "imported_names",
+            "dynamic_sql_names", "dynamic_sql_container_items", "module_aliases", "imported_names",
             "static_template_names", "unsafe_template_names",
             "untrusted_path_names", "pathlib_path_names", "upload_file_names",
             "uploaded_files_collection_names", "unsafe_upload_filename_names",
@@ -619,6 +630,7 @@ class _Visitor(ast.NodeVisitor):
         }
         for name in names:
             self.dynamic_sql_names.pop(name, None)
+            self.dynamic_sql_container_items.pop(name, None)
             self.module_aliases.pop(name, None)
             self.imported_names.pop(name, None)
             self.http_client_types.pop(name, None)
@@ -1115,9 +1127,36 @@ class _Visitor(ast.NodeVisitor):
                         return True
         return False
 
+    def _container_sql_items(self, node: ast.AST) -> dict[str | int, str]:
+        """Extrait les éléments SQL dynamiques d'un dict ou d'une séquence littérale."""
+        items: dict[str | int, str] = {}
+        if isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values):
+                if isinstance(key, ast.Constant) and isinstance(key.value, (str, int)):
+                    kind = self._dynamic_sql_kind(value)
+                    if kind:
+                        items[key.value] = kind
+        elif isinstance(node, (ast.List, ast.Tuple)):
+            for index, value in enumerate(node.elts):
+                kind = self._dynamic_sql_kind(value)
+                if kind:
+                    items[index] = kind
+        elif isinstance(node, ast.Name):
+            items = self.dynamic_sql_container_items.get(node.id, {}).copy()
+        return items
+
+    def _sql_container_item_kind(self, node: ast.AST) -> Optional[str]:
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            key = node.slice
+            if isinstance(key, ast.Constant) and isinstance(key.value, (str, int)):
+                return self.dynamic_sql_container_items.get(node.value.id, {}).get(key.value)
+        return None
+
     def _contains_dynamic_sql(self, node: ast.AST, _seen: set[str] | None = None) -> bool:
         """Repère du SQL dynamique, y compris les valeurs retournées par un helper."""
         if _sql_expression_kind(node) is not None:
+            return True
+        if self._sql_container_item_kind(node):
             return True
         seen = set() if _seen is None else _seen
         for item in ast.walk(node):
@@ -1149,6 +1188,9 @@ class _Visitor(ast.NodeVisitor):
         return False
 
     def _dynamic_sql_kind(self, node: ast.AST) -> Optional[str]:
+        container_kind = self._sql_container_item_kind(node)
+        if container_kind:
+            return container_kind
         if isinstance(node, ast.Name) and node.id in self.dynamic_sql_names:
             return self.dynamic_sql_names[node.id]
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in {"self", "cls"} and node.attr in self.dynamic_sql_self_attrs:
