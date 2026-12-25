@@ -33,6 +33,7 @@ jobs:
           mkdir -p external
           fetch_repo() {
             local repo="$1" commit="$2" dir="$3"
+            mkdir -p "external/$dir"
             git -C "external/$dir" init
             git -C "external/$dir" remote add origin "https://github.com/$repo.git"
             git -C "external/$dir" fetch --depth 1 origin "$commit"
