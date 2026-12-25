@@ -63,7 +63,7 @@ jobs:
           scan_target flask-microblog external/microblog/app
           scan_target django-catalog artifacts/source/django-catalog
           scan_target django-locallibrary artifacts/source/django-locallibrary
-      - name: Summarize benchmark findings
+      - name: Summarize benchmark findings and enforce known-positive detection
         run: |
           python - <<'PY'
           import json
@@ -84,15 +84,31 @@ jobs:
               "| Project source | Findings | Rule distribution |",
               "|---|---:|---|",
           ]
+          parsed = {}
           for label, name in reports:
               data = json.loads(Path(f"artifacts/{name}.json").read_text(encoding="utf-8"))
               findings = data.get("findings", [])
               rules = Counter(item.get("rule", "unknown") for item in findings)
+              parsed[name] = rules
               distribution = ", ".join(f"{rule}: {count}" for rule, count in sorted(rules.items())) or "—"
               lines.append(f"| {label} | {len(findings)} | {distribution} |")
+
+          # This pinned Flask snapshot contains os.system() with a CLI argument
+          # concatenated into the command string. Keep this known-positive alert
+          # as a regression guard; the exact impact still depends on CLI exposure.
+          expected = {"flask-microblog": {"CMD-001"}}
+          missing = []
+          for project, required_rules in expected.items():
+              absent = required_rules - set(parsed[project])
+              if absent:
+                  missing.extend(f"{project}: {rule}" for rule in sorted(absent))
+          if missing:
+              raise SystemExit("Expected known-positive detection(s) missing: " + ", ".join(missing))
+
           lines += [
               "",
-              "Review every reported finding in source context before classifying it as a true positive or false positive.",
+              "- Known-positive regression guard: **CMD-001 detected in Flask Microblog**.",
+              "- Review every reported finding in source context before classifying it as a true positive or false positive.",
           ]
           summary = "\n".join(lines) + "\n"
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary, encoding="utf-8")
