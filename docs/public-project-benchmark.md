@@ -19,16 +19,26 @@ runs are reproducible and do not silently change when upstream default branches 
 
 The pinned PyGoat snapshot currently produces findings across SQL injection (`SQLI-002`),
 reflected XSS (`XSS-003`), and unsafe template handling (`XSS-010`), alongside other
-security categories. The reference workflow now explicitly requires both XSS rules to be
-present. This is a regression guard against losing a known detection on this fixture; it is
-not a claim that all XSS variants are detected.
+security categories. The reference workflow explicitly requires both XSS rules to be
+present. This is a regression guard against losing a known detection on this fixture; it
+is not a claim that all XSS variants are detected.
 
-The same Flask Microblog snapshot contains a redirect check that rejects a non-empty
+## Manually reviewed public-project findings
+
+The pinned Flask Microblog snapshot contains a command construction in `app/cli.py`:
+
+- The `translate init` command accepts `lang` as a Click command-line argument.
+- That value is concatenated into a string passed to `os.system()`.
+- Because the argument is not constrained to a safe language-code allowlist and is interpreted by a shell, this is a command-injection pattern.
+- SecuScan reports it as `CMD-001`; the public benchmark now requires this known-positive detection to remain present.
+
+This is a CLI attack surface, not evidence of a remotely exploitable web endpoint. Practical impact depends on who can invoke the command and whether an attacker can influence its arguments.
+
+The same Flask snapshot contains a redirect check that rejects a non-empty
 `urlsplit(next_page).netloc`. This blocks ordinary absolute URLs with an external host,
 but it does not validate the URL scheme. SecuScan retains `REDIR-001` for this pattern
-rather than treating it as a proven false positive. The Flask snapshot also contains a
-dynamic `os.system()` command construction in `app/cli.py`, which remains a candidate
-command-injection vulnerability requiring deeper validation.
+rather than treating it as a proven false positive. Scheme-specific browser behavior and
+the exact impact still require focused validation.
 
 ## Interpretation
 
@@ -37,6 +47,8 @@ command-injection vulnerability requiring deeper validation.
 - A missed vulnerability can only be assessed against an independently established expected
   result; absence of findings alone does not establish coverage.
 - The benchmark workflow stores raw JSON reports and a rule-count summary as artifacts.
+- The Flask Microblog `CMD-001` check is a known-positive regression guard; the other
+  findings remain subject to individual review.
 
 Run it with GitHub Actions using **Reference security scan** or **Public project benchmark**.
 The workflows fail when SecuScan itself fails or a pinned expected rule is no longer detected;
