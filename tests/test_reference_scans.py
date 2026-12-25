@@ -56,4 +56,3 @@ def test_unreadable_python_file_is_reported_without_crashing(tmp_path, monkeypat
     monkeypatch.setattr(Path, "read_text", guarded_read_text)
     result = scan_directory(tmp_path)
     assert "SCAN-IO-001" in _rules(result)
-}
