@@ -1882,13 +1882,24 @@ class _Visitor(ast.NodeVisitor):
             )
 
         if module == "subprocess" and method in {"run", "Popen", "call", "check_call", "check_output"}:
-            for kw in node.keywords:
-                if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
-                    self._flag(
-                        node, "CMD-002", SEV_HIGH,
-                        "subprocess avec shell=True : injection de commandes possible si une entrée utilisateur est impliquée.",
-                        "Garder shell=False et passer les arguments sous forme de liste.",
-                    )
+            shell_enabled = any(
+                kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True
+                for kw in node.keywords
+            )
+            command = node.args[0] if node.args else next(
+                (kw.value for kw in node.keywords if kw.arg == "args"),
+                None,
+            )
+            # A fixed string cannot carry attacker-controlled shell metacharacters.
+            # Keep conservative reporting for variables, expressions and unknown values.
+            if shell_enabled and not (
+                isinstance(command, ast.Constant) and isinstance(command.value, str)
+            ):
+                self._flag(
+                    node, "CMD-002", SEV_HIGH,
+                    "subprocess avec shell=True et commande dynamique : injection de commandes possible.",
+                    "Garder shell=False et passer les arguments sous forme de liste.",
+                )
 
         if (module == "os" and method == "popen") or (
             module == "asyncio" and method == "create_subprocess_shell"

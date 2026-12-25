@@ -68,3 +68,18 @@ def test_does_not_flag_static_urlopen_or_safe_xml_parser(tmp_path):
     )
     assert "SSRF-001" not in rules
     assert "XXE-001" not in rules
+
+
+def test_does_not_flag_fixed_literal_shell_command(tmp_path):
+    assert "CMD-002" not in _rules(
+        tmp_path,
+        "import subprocess\nsubprocess.run('git status', shell=True)\n",
+    )
+
+
+def test_flags_dynamic_shell_command_expression(tmp_path):
+    assert "CMD-002" in _rules(
+        tmp_path,
+        "import subprocess\nfrom flask import request\n"
+        "subprocess.run(f'echo {request.args.get(\"value\")}', shell=True)\n",
+    )
