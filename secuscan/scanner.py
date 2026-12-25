@@ -2038,6 +2038,9 @@ class _Visitor(ast.NodeVisitor):
             "cloudpickle": {"load", "loads"},
             "joblib": {"load"},
             "shelve": {"open"},
+            # jsonpickle peut reconstruire des objets Python arbitraires ;
+            # son décodeur ne doit pas recevoir de données non fiables.
+            "jsonpickle": {"decode"},
         }
         if module in unsafe_deserializers and method in unsafe_deserializers[module]:
             api = f"{module}.{method}()"
