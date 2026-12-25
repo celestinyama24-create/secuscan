@@ -1886,11 +1886,15 @@ class _Visitor(ast.NodeVisitor):
                 )
 
         if module == "os" and method == "system":
-            self._flag(
-                node, "CMD-001", SEV_CRITICAL,
-                "os.system() exécute une commande shell : risque d'injection de commandes.",
-                "Préférer subprocess.run([...], shell=False) avec une liste d'arguments.",
-            )
+            command = node.args[0] if node.args else None
+            # Une chaîne littérale ne peut pas contenir de donnée contrôlée par
+            # l'appelant ; conserver l'alerte pour les variables et expressions.
+            if not (isinstance(command, ast.Constant) and isinstance(command.value, str)):
+                self._flag(
+                    node, "CMD-001", SEV_CRITICAL,
+                    "os.system() exécute une commande shell dynamique : risque d'injection de commandes.",
+                    "Préférer subprocess.run([...], shell=False) avec une liste d'arguments.",
+                )
 
         if module == "subprocess" and method in {"run", "Popen", "call", "check_call", "check_output"}:
             shell_enabled = any(
