@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <ul>
+    {% for user in users %}
+      <li>{{ user.display_name }}</li>
+    {% endfor %}
+    </ul>
+  </body>
+</html>
