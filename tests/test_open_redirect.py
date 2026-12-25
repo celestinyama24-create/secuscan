@@ -56,3 +56,16 @@ def test_does_not_flag_request_parameter_in_flask_url_for_redirect(tmp_path):
         "    return redirect(url_for('user_detail', user_id=user_id))\n"
     )
     assert "REDIR-001" not in _rules(tmp_path, source)
+
+
+def test_flags_redirect_guard_that_checks_only_urlsplit_netloc(tmp_path):
+    source = (
+        "from flask import request, redirect, url_for\n"
+        "from urllib.parse import urlsplit\n"
+        "def login():\n"
+        "    next_page = request.args.get('next')\n"
+        "    if not next_page or urlsplit(next_page).netloc != '':\n"
+        "        next_page = url_for('main.index')\n"
+        "    return redirect(next_page)\n"
+    )
+    assert "REDIR-001" in _rules(tmp_path, source)
