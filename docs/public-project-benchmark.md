@@ -15,6 +15,19 @@ The benchmark deliberately scans application source directories rather than migr
 tests, vendored files, or dependency packages. The exact commits are pinned so subsequent
 runs are reproducible and do not silently change when upstream default branches move.
 
+## Reviewed observations
+
+The pinned Flask Microblog snapshot contains a redirect check that rejects a non-empty
+`urlsplit(next_page).netloc`. This blocks ordinary absolute URLs with an external host,
+but it does not validate the URL scheme. A host-only check is therefore insufficient to
+prove that every accepted destination is safe. SecuScan retains `REDIR-001` for this
+pattern rather than treating the alert as a false positive. A stronger policy should
+accept only explicitly permitted local-path forms (or strictly validated schemes and hosts).
+
+The same Flask snapshot also contains a dynamic `os.system()` command construction in
+`app/cli.py`; that alert remains a candidate command-injection vulnerability requiring
+runtime or deeper source validation.
+
 ## Interpretation
 
 - A reported finding requires manual source review and, where possible, a focused reproducer.
