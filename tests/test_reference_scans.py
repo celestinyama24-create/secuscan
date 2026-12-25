@@ -41,7 +41,7 @@ def test_directory_scan_does_not_follow_symlinked_source_files(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
     external = tmp_path / "outside.py"
-    external.write_text('PASSWORD = "secret-outside-project"\\n', encoding="utf-8")
+    external.write_text('PASSWORD = "secret-outside-project"\n', encoding="utf-8")
     (project / "linked.py").symlink_to(external)
     result = scan_directory(project)
     assert "SEC-001" not in _rules(result)
@@ -49,7 +49,7 @@ def test_directory_scan_does_not_follow_symlinked_source_files(tmp_path):
 
 def test_unreadable_python_file_is_reported_without_crashing(tmp_path, monkeypatch):
     source = tmp_path / "blocked.py"
-    source.write_text("print('hello')\\n", encoding="utf-8")
+    source.write_text("print('hello')\n", encoding="utf-8")
     original_read_text = Path.read_text
 
     def guarded_read_text(self, *args, **kwargs):
