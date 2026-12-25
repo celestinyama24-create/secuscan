@@ -73,13 +73,13 @@ def test_flags_redirect_guard_that_checks_only_urlsplit_netloc(tmp_path):
 
 def test_open_redirect_finding_explains_scheme_validation(tmp_path):
     source = (
-        "from flask import request, redirect, url_for\\n"
-        "from urllib.parse import urlsplit\\n"
-        "def login():\\n"
-        "    next_page = request.args.get('next')\\n"
-        "    if not next_page or urlsplit(next_page).netloc != '':\\n"
-        "        next_page = url_for('main.index')\\n"
-        "    return redirect(next_page)\\n"
+        "from flask import request, redirect, url_for\n"
+        "from urllib.parse import urlsplit\n"
+        "def login():\n"
+        "    next_page = request.args.get('next')\n"
+        "    if not next_page or urlsplit(next_page).netloc != '':\n"
+        "        next_page = url_for('main.index')\n"
+        "    return redirect(next_page)\n"
     )
     (tmp_path / "views.py").write_text(source, encoding="utf-8")
     result = scan_directory(tmp_path)
