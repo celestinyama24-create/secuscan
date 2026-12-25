@@ -36,6 +36,16 @@ def test_detects_os_system(tmp_path):
     assert "CMD-001" in f
 
 
+def test_does_not_flag_os_system_with_fixed_literal_command(tmp_path):
+    f = _scan(tmp_path, "import os\nos.system('pybabel compile -d app/translations')\n")
+    assert "CMD-001" not in f
+
+
+def test_detects_os_system_with_dynamic_concatenated_command(tmp_path):
+    f = _scan(tmp_path, "import os\nos.system('pybabel init -l ' + language)\n")
+    assert "CMD-001" in f
+
+
 def test_detects_shell_true(tmp_path):
     f = _scan(tmp_path, "import subprocess\nsubprocess.run(cmd, shell=True)\n")
     assert "CMD-002" in f
