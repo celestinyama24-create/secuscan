@@ -1,0 +1,105 @@
+name: Public project benchmark
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "secuscan/**"
+      - ".github/workflows/public-project-benchmark.yml"
+      - "docs/public-project-benchmark.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Scan pinned public Flask and Django projects
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install SecuScan
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+      - name: Fetch pinned public projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p external
+          fetch_repo() {
+            local repo="$1" commit="$2" dir="$3"
+            git -C "external/$dir" init
+            git -C "external/$dir" remote add origin "https://github.com/$repo.git"
+            git -C "external/$dir" fetch --depth 1 origin "$commit"
+            git -C "external/$dir" checkout --detach FETCH_HEAD
+          }
+          fetch_repo miguelgrinberg/microblog a975ef64864354867c88e0ed3a17ba7d17dca752 microblog
+          fetch_repo CircleCI-Public/circleci-demo-python-django 2bbf84b270e6de0888ea7f551a749b938f6194ba django-demo
+      - name: Scan application source directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          scan_target() {
+            local label="$1" target="$2" output="artifacts/$1.json"
+            set +e
+            secuscan "$target" --json --no-history --fail-on info > "$output"
+            status=$?
+            set -e
+            if [ "$status" -gt 1 ]; then
+              echo "SecuScan execution error for $label (exit $status)"
+              exit "$status"
+            fi
+          }
+          scan_target flask-microblog external/microblog/app
+          scan_target django-catalog external/django-demo/catalog
+          scan_target django-locallibrary external/django-demo/locallibrary
+      - name: Summarize benchmark findings
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          reports = [
+              ("Flask — miguelgrinberg/microblog", "flask-microblog"),
+              ("Django — CircleCI catalog", "django-catalog"),
+              ("Django — CircleCI locallibrary", "django-locallibrary"),
+          ]
+          lines = [
+              "## Public project benchmark",
+              "",
+              "These are exploratory static-analysis results, not confirmed vulnerabilities or false positives.",
+              "",
+              "| Project source | Findings | Rule distribution |",
+              "|---|---:|---|",
+          ]
+          for label, name in reports:
+              data = json.loads(Path(f"artifacts/{name}.json").read_text(encoding="utf-8"))
+              findings = data.get("findings", [])
+              rules = Counter(item.get("rule", "unknown") for item in findings)
+              distribution = ", ".join(f"{rule}: {count}" for rule, count in sorted(rules.items())) or "—"
+              lines.append(f"| {label} | {len(findings)} | {distribution} |")
+          lines += [
+              "",
+              "Review every reported finding in source context before classifying it as a true positive or false positive.",
+          ]
+          summary = "\n".join(lines) + "\n"
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary, encoding="utf-8")
+          Path("artifacts/benchmark-summary.md").write_text(summary, encoding="utf-8")
+          print(summary)
+          PY
+      - name: Upload benchmark reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: secuscan-public-project-benchmark
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
