@@ -46,3 +46,13 @@ def test_does_not_flag_constant_internal_redirect(tmp_path):
 def test_does_not_flag_unrelated_redirect_method(tmp_path):
     source = "response.redirect('/dashboard')\n"
     assert "REDIR-001" not in _rules(tmp_path, source)
+
+
+def test_does_not_flag_request_parameter_in_flask_url_for_redirect(tmp_path):
+    source = (
+        "from flask import request, redirect, url_for\n"
+        "def profile():\n"
+        "    user_id = request.args.get('id', type=int)\n"
+        "    return redirect(url_for('user_detail', user_id=user_id))\n"
+    )
+    assert "REDIR-001" not in _rules(tmp_path, source)
