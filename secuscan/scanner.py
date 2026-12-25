@@ -1931,6 +1931,7 @@ class _Visitor(ast.NodeVisitor):
         response_sink = (
             (module == "django.http" and method == "HttpResponse")
             or (module == "flask" and method in {"Response", "make_response"})
+            or (module in {"starlette.responses", "fastapi.responses"} and method == "HTMLResponse")
         )
         if response_sink:
             response_body = node.args[0] if node.args else None
