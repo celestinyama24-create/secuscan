@@ -84,5 +84,5 @@ def test_open_redirect_finding_explains_scheme_validation(tmp_path):
     (tmp_path / "views.py").write_text(source, encoding="utf-8")
     result = scan_directory(tmp_path)
     finding = next(item for item in result.findings if item.rule == "REDIR-001")
-    assert "schéma" in finding.description
-    assert "scheme et netloc" in finding.recommendation
+    assert "schéma" in finding.message
+    assert "scheme et netloc" in finding.fix
