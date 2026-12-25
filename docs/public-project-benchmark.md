@@ -15,18 +15,20 @@ The benchmark deliberately scans application source directories rather than migr
 tests, vendored files, or dependency packages. The exact commits are pinned so subsequent
 runs are reproducible and do not silently change when upstream default branches move.
 
-## Reviewed observations
+## Reference scan coverage
 
-The pinned Flask Microblog snapshot contains a redirect check that rejects a non-empty
+The pinned PyGoat snapshot currently produces findings across SQL injection (`SQLI-002`),
+reflected XSS (`XSS-003`), and unsafe template handling (`XSS-010`), alongside other
+security categories. The reference workflow now explicitly requires both XSS rules to be
+present. This is a regression guard against losing a known detection on this fixture; it is
+not a claim that all XSS variants are detected.
+
+The same Flask Microblog snapshot contains a redirect check that rejects a non-empty
 `urlsplit(next_page).netloc`. This blocks ordinary absolute URLs with an external host,
-but it does not validate the URL scheme. A host-only check is therefore insufficient to
-prove that every accepted destination is safe. SecuScan retains `REDIR-001` for this
-pattern rather than treating the alert as a false positive. A stronger policy should
-accept only explicitly permitted local-path forms (or strictly validated schemes and hosts).
-
-The same Flask snapshot also contains a dynamic `os.system()` command construction in
-`app/cli.py`; that alert remains a candidate command-injection vulnerability requiring
-runtime or deeper source validation.
+but it does not validate the URL scheme. SecuScan retains `REDIR-001` for this pattern
+rather than treating it as a proven false positive. The Flask snapshot also contains a
+dynamic `os.system()` command construction in `app/cli.py`, which remains a candidate
+command-injection vulnerability requiring deeper validation.
 
 ## Interpretation
 
@@ -36,5 +38,6 @@ runtime or deeper source validation.
   result; absence of findings alone does not establish coverage.
 - The benchmark workflow stores raw JSON reports and a rule-count summary as artifacts.
 
-Run it with GitHub Actions using **Public project benchmark**. It does not fail merely because
-findings are reported; it fails if SecuScan itself cannot complete a scan.
+Run it with GitHub Actions using **Reference security scan** or **Public project benchmark**.
+The workflows fail when SecuScan itself fails or a pinned expected rule is no longer detected;
+they do not fail merely because findings are reported.

@@ -59,8 +59,8 @@ jobs:
           report = json.loads(Path("artifacts/pygoat-report.json").read_text(encoding="utf-8"))
           expected_rules = {
               "SQLI-002", "SEC-001", "CMD-002", "DESER-001", "DESER-002",
-              "PATH-001", "SSRF-001", "XXE-001", "EVAL-001", "XSS-010",
-              "CSRF-001", "COOKIE-001", "CFG-001",
+              "PATH-001", "SSRF-001", "XXE-001", "EVAL-001", "XSS-003",
+              "XSS-010", "CSRF-001", "COOKIE-001", "CFG-001",
           }
           observed_rules = {finding["rule"] for finding in report["findings"]}
           missing_rules = expected_rules - observed_rules
