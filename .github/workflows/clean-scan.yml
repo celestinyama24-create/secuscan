@@ -1,0 +1,79 @@
+name: Clean application scan
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "secuscan/**"
+      - "examples/clean_app.py"
+      - "examples/templates/**"
+      - ".github/workflows/clean-scan.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan-clean-example:
+    name: Scan clean Flask example (expect zero findings)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install SecuScan
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+      - name: Scan clean example and enforce zero findings
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          set +e
+          secuscan examples/clean_app.py --json --no-history --fail-on info > artifacts/clean-app-report.json
+          scan_status=$?
+          set -e
+          if [ "$scan_status" -gt 1 ]; then
+            echo "SecuScan failed with exit code $scan_status"
+            exit "$scan_status"
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path("artifacts/clean-app-report.json").read_text(encoding="utf-8"))
+          findings = report.get("findings", [])
+          if findings:
+              for finding in findings:
+                  print(
+                      f"{finding.get('rule')} "
+                      f"{finding.get('file')}:{finding.get('line')} "
+                      f"{finding.get('message')}"
+                  )
+              raise SystemExit(f"Clean application produced {len(findings)} finding(s)")
+          summary = report.get("summary", {})
+          lines = [
+              "## SecuScan — clean Flask example",
+              "",
+              "- Expected findings: **0**",
+              f"- Actual findings: **{len(findings)}**",
+              f"- Scan status: **{'PASS' if not findings else 'FAIL'}**",
+          ]
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(
+              "\n".join(lines) + "\n", encoding="utf-8"
+          )
+          print("\n".join(lines))
+          PY
+      - name: Upload clean scan report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: secuscan-clean-app-report
+          path: artifacts/clean-app-report.json
+          if-no-files-found: warn
+          retention-days: 30
