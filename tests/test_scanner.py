@@ -2024,3 +2024,14 @@ def test_does_not_flag_parameterized_query_through_imported_helper(tmp_path):
     )
     result = scan_directory(tmp_path)
     assert not any(f.rule in {"SQLI-001", "SQLI-002"} for f in result.findings)
+
+
+
+def test_reports_parse_error_and_continues_scanning_other_files(tmp_path):
+    (tmp_path / "broken.py").write_text("def broken(:\\n    pass\\n", encoding="utf-8")
+    (tmp_path / "secrets.py").write_text('SECRET_KEY = "hardcoded-test-secret"\\n', encoding="utf-8")
+
+    result = scan_directory(tmp_path)
+
+    assert any(f.rule == "PARSE-001" and f.file.endswith("broken.py") for f in result.findings)
+    assert any(f.rule == "SEC-001" and f.file.endswith("secrets.py") for f in result.findings)
