@@ -57,9 +57,12 @@ jobs:
               exit "$status"
             fi
           }
+          mkdir -p artifacts/source/django-catalog artifacts/source/django-locallibrary
+          rsync -a --exclude='tests/' --exclude='migrations/' external/django-demo/catalog/ artifacts/source/django-catalog/
+          rsync -a --exclude='tests/' --exclude='migrations/' external/django-demo/locallibrary/ artifacts/source/django-locallibrary/
           scan_target flask-microblog external/microblog/app
-          scan_target django-catalog external/django-demo/catalog
-          scan_target django-locallibrary external/django-demo/locallibrary
+          scan_target django-catalog artifacts/source/django-catalog
+          scan_target django-locallibrary artifacts/source/django-locallibrary
       - name: Summarize benchmark findings
         run: |
           python - <<'PY'
