@@ -7,22 +7,26 @@ def _rules(result) -> set[str]:
     return {finding.rule for finding in result.findings}
 
 
-def test_secuscan_scans_its_own_package_without_security_findings():
-    package = Path(__file__).parents[1] / "secuscan"
-    result = scan_directory(package)
+def _assert_no_findings(result, label: str) -> None:
     assert not result.findings, [
-        (finding.rule, finding.file, finding.line, finding.message)
+        (label, finding.rule, finding.file, finding.line, finding.message)
         for finding in result.findings
     ]
+
+
+def test_secuscan_scans_its_own_package_without_security_findings():
+    package = Path(__file__).parents[1] / "secuscan"
+    _assert_no_findings(scan_directory(package), "SecuScan package")
 
 
 def test_clean_flask_example_has_no_security_findings():
     example = Path(__file__).parents[1] / "examples" / "clean_app.py"
-    result = scan_directory(example)
-    assert not result.findings, [
-        (finding.rule, finding.file, finding.line, finding.message)
-        for finding in result.findings
-    ]
+    _assert_no_findings(scan_directory(example), "clean Flask example")
+
+
+def test_clean_django_example_has_no_security_findings():
+    example = Path(__file__).parents[1] / "examples" / "clean_django"
+    _assert_no_findings(scan_directory(example), "clean Django example")
 
 
 def test_reference_vulnerable_example_triggers_expected_rules():

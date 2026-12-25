@@ -6,6 +6,7 @@ on:
     paths:
       - "secuscan/**"
       - "examples/clean_app.py"
+      - "examples/clean_django/**"
       - "examples/templates/**"
       - ".github/workflows/clean-scan.yml"
   pull_request:
@@ -16,8 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  scan-clean-example:
-    name: Scan clean Flask example (expect zero findings)
+  scan-clean-examples:
+    name: Scan clean Flask and Django examples (expect zero findings)
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
@@ -29,51 +30,55 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install .
-      - name: Scan clean example and enforce zero findings
+      - name: Scan clean Flask and Django examples
         shell: bash
         run: |
           mkdir -p artifacts
-          set +e
-          secuscan examples/clean_app.py --json --no-history --fail-on info > artifacts/clean-app-report.json
-          scan_status=$?
-          set -e
-          if [ "$scan_status" -gt 1 ]; then
-            echo "SecuScan failed with exit code $scan_status"
-            exit "$scan_status"
-          fi
+          for target in examples/clean_app.py examples/clean_django; do
+            name="$(basename "$target")"
+            set +e
+            secuscan "$target" --json --no-history --fail-on info > "artifacts/$name-report.json"
+            scan_status=$?
+            set -e
+            if [ "$scan_status" -gt 1 ]; then
+              echo "SecuScan failed for $target with exit code $scan_status"
+              exit "$scan_status"
+            fi
+          done
           python - <<'PY'
           import json
           import os
           from pathlib import Path
 
-          report = json.loads(Path("artifacts/clean-app-report.json").read_text(encoding="utf-8"))
-          findings = report.get("findings", [])
-          if findings:
-              for finding in findings:
-                  print(
-                      f"{finding.get('rule')} "
-                      f"{finding.get('file')}:{finding.get('line')} "
-                      f"{finding.get('message')}"
-                  )
-              raise SystemExit(f"Clean application produced {len(findings)} finding(s)")
-          summary = report.get("summary", {})
-          lines = [
-              "## SecuScan — clean Flask example",
-              "",
-              "- Expected findings: **0**",
-              f"- Actual findings: **{len(findings)}**",
-              f"- Scan status: **{'PASS' if not findings else 'FAIL'}**",
+          reports = [
+              ("Flask", Path("artifacts/clean_app.py-report.json")),
+              ("Django", Path("artifacts/clean_django-report.json")),
           ]
+          lines = ["## SecuScan — clean application baseline", ""]
+          for framework, report_path in reports:
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              findings = report.get("findings", [])
+              if findings:
+                  for finding in findings:
+                      print(
+                          f"{framework}: {finding.get('rule')} "
+                          f"{finding.get('file')}:{finding.get('line')} "
+                          f"{finding.get('message')}"
+                      )
+                  raise SystemExit(
+                      f"Clean {framework} example produced {len(findings)} finding(s)"
+                  )
+              lines.append(f"- {framework}: **0 findings — PASS**")
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(
               "\n".join(lines) + "\n", encoding="utf-8"
           )
           print("\n".join(lines))
           PY
-      - name: Upload clean scan report
+      - name: Upload clean scan reports
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: secuscan-clean-app-report
-          path: artifacts/clean-app-report.json
+          name: secuscan-clean-app-reports
+          path: artifacts/*-report.json
           if-no-files-found: warn
           retention-days: 30
