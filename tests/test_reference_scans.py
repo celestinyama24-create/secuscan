@@ -16,6 +16,15 @@ def test_secuscan_scans_its_own_package_without_security_findings():
     ]
 
 
+def test_clean_flask_example_has_no_security_findings():
+    example = Path(__file__).parents[1] / "examples" / "clean_app.py"
+    result = scan_directory(example)
+    assert not result.findings, [
+        (finding.rule, finding.file, finding.line, finding.message)
+        for finding in result.findings
+    ]
+
+
 def test_reference_vulnerable_example_triggers_expected_rules():
     example = Path(__file__).parents[1] / "examples" / "vulnerable_app.py"
     result = scan_directory(example)
