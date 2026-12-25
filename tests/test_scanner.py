@@ -2079,3 +2079,29 @@ def test_does_not_flag_starlette_plain_text_response_as_reflected_xss(tmp_path):
         "    return PlainTextResponse(request.query_params.get('name'))\n",
     )
     assert "XSS-003" not in findings
+
+
+
+def test_detects_jsonpickle_decode(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import jsonpickle\nvalue = jsonpickle.decode(untrusted_payload)\n",
+    )
+    assert "DESER-002" in findings
+
+
+def test_detects_imported_jsonpickle_decode_alias(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from jsonpickle import decode as restore_object\n"
+        "value = restore_object(untrusted_payload)\n",
+    )
+    assert "DESER-002" in findings
+
+
+def test_does_not_flag_standard_json_decode(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "import json\nvalue = json.loads(untrusted_payload)\n",
+    )
+    assert "DESER-002" not in findings
