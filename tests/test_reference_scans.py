@@ -16,6 +16,15 @@ def test_secuscan_scans_its_own_package_without_security_findings():
     ]
 
 
+def test_clean_flask_example_has_no_security_findings():
+    example = Path(__file__).parents[1] / "examples" / "clean_app.py"
+    result = scan_directory(example)
+    assert not result.findings, [
+        (finding.rule, finding.file, finding.line, finding.message)
+        for finding in result.findings
+    ]
+
+
 def test_reference_vulnerable_example_triggers_expected_rules():
     example = Path(__file__).parents[1] / "examples" / "vulnerable_app.py"
     result = scan_directory(example)
@@ -47,3 +56,4 @@ def test_unreadable_python_file_is_reported_without_crashing(tmp_path, monkeypat
     monkeypatch.setattr(Path, "read_text", guarded_read_text)
     result = scan_directory(tmp_path)
     assert "SCAN-IO-001" in _rules(result)
+}
