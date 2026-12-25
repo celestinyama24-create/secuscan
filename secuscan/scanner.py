@@ -1771,7 +1771,18 @@ class _Visitor(ast.NodeVisitor):
                 if keyword.arg in {"location", "url"}:
                     destination = keyword.value
                     break
-            if destination is not None and self._contains_request_path(destination):
+            local_route_builder = (
+                isinstance(destination, ast.Call)
+                and self._call_target(destination.func) in {
+                    ("flask", "url_for"),
+                    ("django.urls", "reverse"),
+                }
+            )
+            if (
+                destination is not None
+                and not local_route_builder
+                and self._contains_request_path(destination)
+            ):
                 self._flag(
                     node, "REDIR-001", SEV_MEDIUM,
                     "La destination d'une redirection dépend d'une donnée de requête ; une redirection vers un site externe non autorisé est possible.",

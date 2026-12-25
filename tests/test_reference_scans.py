@@ -29,6 +29,11 @@ def test_clean_django_example_has_no_security_findings():
     _assert_no_findings(scan_directory(example), "clean Django example")
 
 
+def test_clean_flask_patterns_have_no_security_findings():
+    example = Path(__file__).parents[1] / "examples" / "clean_flask_patterns"
+    _assert_no_findings(scan_directory(example), "clean Flask patterns")
+
+
 def test_reference_vulnerable_example_triggers_expected_rules():
     example = Path(__file__).parents[1] / "examples" / "vulnerable_app.py"
     result = scan_directory(example)

@@ -6,6 +6,7 @@ on:
     paths:
       - "secuscan/**"
       - "examples/clean_app.py"
+      - "examples/clean_flask_patterns/**"
       - "examples/clean_django/**"
       - "examples/templates/**"
       - ".github/workflows/clean-scan.yml"
@@ -34,7 +35,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts
-          for target in examples/clean_app.py examples/clean_django; do
+          for target in examples/clean_app.py examples/clean_flask_patterns examples/clean_django; do
             name="$(basename "$target")"
             set +e
             secuscan "$target" --json --no-history --fail-on info > "artifacts/$name-report.json"
@@ -52,6 +53,7 @@ jobs:
 
           reports = [
               ("Flask", Path("artifacts/clean_app.py-report.json")),
+              ("Flask patterns", Path("artifacts/clean_flask_patterns-report.json")),
               ("Django", Path("artifacts/clean_django-report.json")),
           ]
           lines = ["## SecuScan — clean application baseline", ""]
