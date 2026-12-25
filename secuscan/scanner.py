@@ -1225,7 +1225,7 @@ class _Visitor(ast.NodeVisitor):
 
     def _contains_request_path(self, node: ast.AST, _seen: set[str] | None = None) -> bool:
         """Repère une donnée de requête directe, propagée ou retournée par un helper local."""
-        request_fields = {"args", "form", "values", "GET", "POST", "FILES", "json", "body", "data", "headers", "COOKIES", "query", "params", "match_info"}
+        request_fields = {"args", "form", "values", "GET", "POST", "FILES", "json", "body", "data", "headers", "COOKIES", "query", "query_params", "params", "match_info"}
         seen = set() if _seen is None else _seen
         for item in ast.walk(node):
             if isinstance(item, ast.Name) and item.id in self.untrusted_path_names:
@@ -1931,6 +1931,7 @@ class _Visitor(ast.NodeVisitor):
         response_sink = (
             (module == "django.http" and method == "HttpResponse")
             or (module == "flask" and method in {"Response", "make_response"})
+            or (module in {"starlette.responses", "fastapi.responses"} and method == "HTMLResponse")
         )
         if response_sink:
             response_body = node.args[0] if node.args else None

@@ -2045,3 +2045,37 @@ def test_reports_parse_error_and_continues_scanning_other_files(tmp_path):
 
     assert any(f.rule == "PARSE-001" and f.file.endswith("broken.py") for f in result.findings)
     assert any(f.rule == "SEC-001" and f.file.endswith("secrets.py") for f in result.findings)
+
+
+
+def test_detects_reflected_xss_in_starlette_html_response(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from starlette.responses import HTMLResponse\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return HTMLResponse('<h1>' + request.query_params.get('name') + '</h1>')\n",
+    )
+    assert "XSS-003" in findings
+
+
+def test_detects_reflected_xss_in_aliased_fastapi_html_response(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from fastapi.responses import HTMLResponse as Html\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return Html('<p>' + request.query_params.get('q') + '</p>')\n",
+    )
+    assert "XSS-003" in findings
+
+
+def test_does_not_flag_starlette_plain_text_response_as_reflected_xss(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from starlette.responses import PlainTextResponse\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return PlainTextResponse(request.query_params.get('name'))\n",
+    )
+    assert "XSS-003" not in findings
