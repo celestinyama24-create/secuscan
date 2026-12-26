@@ -1,20 +1,9 @@
 {
   "vulnerable": {
-    "sql_injection.py": [
-      "SQLI-001",
-      "SQLI-002"
-    ],
-    "reflected_xss.py": [
-      "XSS-001",
-      "XSS-003"
-    ],
-    "ssrf.py": [
-      "SSRF-001"
-    ],
-    "command_injection.py": [
-      "CMD-001",
-      "CMD-002"
-    ]
+    "sql_injection.py": [["SQLI-001", "SQLI-002"]],
+    "reflected_xss.py": [["XSS-001", "XSS-003"]],
+    "ssrf.py": [["SSRF-001"]],
+    "command_injection.py": [["CMD-001", "CMD-002"]]
   },
   "clean": [
     "parameterized_sql.py",

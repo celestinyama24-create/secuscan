@@ -1,7 +1,7 @@
 """Évalue le corpus labellisé et affiche les métriques de détection.
 
-Exécution : python tests/evaluate_labelled_corpus.py
-Les métriques sont calculées au niveau fichier et au niveau règle.
+Les listes internes du manifeste représentent des alternatives : une seule règle
+du groupe suffit à détecter la vulnérabilité illustrée.
 """
 from __future__ import annotations
 
@@ -20,46 +20,70 @@ def ratio(numerator: int, denominator: int) -> float:
     return round(numerator / denominator, 4) if denominator else 0.0
 
 
+def evaluate_rule_groups(expected_by_file: dict, observed_by_file: dict, clean_observed: dict | None = None) -> dict:
+    """Mesure les groupes de règles attendus, sans compter les alternatives comme des FN."""
+    true_positive = false_negative = 0
+    false_positive: Counter[str] = Counter()
+    matched_by_file: dict[str, list[list[str]]] = {}
+    missing_by_file: dict[str, list[list[str]]] = {}
+
+    for filename, groups in expected_by_file.items():
+        observed = set(observed_by_file.get(filename, set()))
+        normalized_groups = [set(group) for group in groups]
+        matched = [sorted(group & observed) for group in normalized_groups if group & observed]
+        missing = [sorted(group) for group in normalized_groups if not group & observed]
+        true_positive += len(matched)
+        false_negative += len(missing)
+        matched_by_file[filename] = matched
+        missing_by_file[filename] = missing
+        allowed = set().union(*normalized_groups) if normalized_groups else set()
+        false_positive.update(observed - allowed)
+
+    for observed in (clean_observed or {}).values():
+        false_positive.update(set(observed))
+
+    precision = ratio(true_positive, true_positive + sum(false_positive.values()))
+    recall = ratio(true_positive, true_positive + false_negative)
+    return {
+        "true_positive": true_positive,
+        "false_positive": dict(sorted(false_positive.items())),
+        "false_negative": false_negative,
+        "matched_rule_groups": matched_by_file,
+        "missed_rule_groups": missing_by_file,
+        "precision": precision,
+        "recall": recall,
+        "f1": ratio(2 * precision * recall, precision + recall),
+    }
+
+
 def evaluate() -> dict:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     expected = manifest["vulnerable"]
     clean = manifest["clean"]
+    observed_vulnerable: dict[str, set[str]] = {}
+    observed_clean: dict[str, set[str]] = {}
 
     file_tp = file_fp = file_fn = file_tn = 0
-    rule_tp: Counter[str] = Counter()
-    rule_fp: Counter[str] = Counter()
-    rule_fn: Counter[str] = Counter()
-
-    for filename, expected_rules in expected.items():
-        result = scan_directory(CORPUS / "vulnerable" / filename)
-        observed = {finding.rule for finding in result.findings}
-        expected_set = set(expected_rules)
-        matched = observed & expected_set
-        missing = expected_set - observed
-        unexpected = observed - expected_set
-
-        if matched:
+    for filename in expected:
+        findings = scan_directory(CORPUS / "vulnerable" / filename).findings
+        observed = {finding.rule for finding in findings}
+        observed_vulnerable[filename] = observed
+        if observed:
             file_tp += 1
         else:
             file_fn += 1
-        rule_tp.update(matched)
-        rule_fn.update(missing)
-        rule_fp.update(unexpected)
 
     for filename in clean:
-        result = scan_directory(CORPUS / "clean" / filename)
-        observed = {finding.rule for finding in result.findings}
+        findings = scan_directory(CORPUS / "clean" / filename).findings
+        observed = {finding.rule for finding in findings}
+        observed_clean[filename] = observed
         if observed:
             file_fp += 1
-            rule_fp.update(observed)
         else:
             file_tn += 1
 
     file_precision = ratio(file_tp, file_tp + file_fp)
     file_recall = ratio(file_tp, file_tp + file_fn)
-    rule_precision = ratio(sum(rule_tp.values()), sum(rule_tp.values()) + sum(rule_fp.values()))
-    rule_recall = ratio(sum(rule_tp.values()), sum(rule_tp.values()) + sum(rule_fn.values()))
-
     return {
         "corpus": {
             "vulnerable_cases": len(expected),
@@ -75,14 +99,7 @@ def evaluate() -> dict:
             "recall": file_recall,
             "f1": ratio(2 * file_precision * file_recall, file_precision + file_recall),
         },
-        "rule_level": {
-            "true_positive": dict(sorted(rule_tp.items())),
-            "false_positive": dict(sorted(rule_fp.items())),
-            "false_negative": dict(sorted(rule_fn.items())),
-            "precision": rule_precision,
-            "recall": rule_recall,
-            "f1": ratio(2 * rule_precision * rule_recall, rule_precision + rule_recall),
-        },
+        "rule_level": evaluate_rule_groups(expected, observed_vulnerable, observed_clean),
     }
 
 
