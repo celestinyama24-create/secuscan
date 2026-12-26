@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
@@ -13,6 +14,34 @@ from uuid import uuid4
 def default_history_dir() -> Path:
     """Répertoire privé de l'historique dans le profil de l'utilisateur."""
     return Path.home() / ".secuscan" / "history"
+
+
+def _read_history_text(path: Path) -> str:
+    """Read only a regular file, refusing symlinks and special filesystem nodes."""
+    path = Path(path)
+    if path.is_symlink():
+        raise ValueError("Un rapport d'historique ne peut pas être un lien symbolique.")
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        descriptor = os.open(str(path), flags)
+    except OSError as exc:
+        # O_NOFOLLOW closes the race between the initial symlink check and open.
+        if path.is_symlink():
+            raise ValueError(
+                "Un rapport d'historique ne peut pas être un lien symbolique."
+            ) from exc
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ValueError("Un rapport d'historique doit être un fichier ordinaire.")
+        with os.fdopen(descriptor, "r", encoding="utf-8") as stream:
+            descriptor = -1
+            return stream.read()
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
 
 
 def save_report(report: Dict[str, Any], history_dir: Path) -> str:
@@ -118,7 +147,7 @@ def list_history(history_dir: Path) -> List[Dict[str, Any]]:
     for path in directory.glob("*.json"):
         try:
             report = _validate_report(
-                json.loads(path.read_text(encoding="utf-8")), path.stem
+                json.loads(_read_history_text(path)), path.stem
             )
             summary = report["summary"]
             entries.append({
@@ -139,7 +168,7 @@ def load_history(scan_id: str, history_dir: Path) -> Dict[str, Any]:
         raise ValueError("Identifiant d'analyse invalide.")
     source = Path(history_dir).expanduser() / f"{scan_id}.json"
     try:
-        report = json.loads(source.read_text(encoding="utf-8"))
+        report = json.loads(_read_history_text(source))
     except FileNotFoundError as exc:
         raise FileNotFoundError(f"Analyse introuvable : {scan_id}") from exc
     except json.JSONDecodeError as exc:
