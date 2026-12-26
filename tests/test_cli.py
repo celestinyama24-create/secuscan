@@ -133,7 +133,7 @@ def test_cli_warns_when_pip_audit_is_unavailable(tmp_path, capsys, monkeypatch):
         raise DependencyAuditError("pip-audit-unavailable")
 
     monkeypatch.setattr("secuscan.cli.scan_dependencies", unavailable)
-    assert main([str(source), "--dependencies", "--json", "--no-history", "--language", "en"]) == 0
+    assert main([str(source), "--dependencies", "--json", "--no-history", "--language", "en"]) == 2
 
     import json
     captured = capsys.readouterr()
