@@ -391,3 +391,19 @@ def test_dashboard_csv_declares_utf8_charset_only_once(tmp_path):
     assert response.status_code == 200
     assert response.headers["Content-Type"] == "text/csv; charset=utf-8"
     assert response.headers["Content-Type"].count("charset=") == 1
+
+
+@pytest.mark.parametrize("host", [
+    "localhost:invalid",
+    "localhost:99999",
+    "localhost:",
+    "localhost.",
+    "evil@localhost",
+    "localhost/path",
+])
+def test_dashboard_rejects_malformed_local_host_authorities(tmp_path, host):
+    client = create_app(tmp_path).test_client()
+
+    response = client.get("/", headers={"Host": host})
+
+    assert response.status_code == 400
