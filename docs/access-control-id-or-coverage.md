@@ -9,8 +9,9 @@ returned or modified without a recognized object-level authorization guard.
 
 The rule is deliberately conservative:
 
-- Recognizes common Django and SQLAlchemy-style ORM lookup expressions and
-  `get_object_or_404`.
+- Recognizes common Django ORM lookup expressions, `get_object_or_404`, and
+  Flask-SQLAlchemy's `db.get_or_404()` / `db.first_or_404()` helpers when an
+  explicit route/function parameter ending in `_id` or `_pk` reaches the lookup.
 - Tracks common route parameters ending in `_id` or `_pk`, and selected direct
   request-input expressions.
 - Recognizes owner/tenant query keywords and explicit `is_public=True` scopes.
@@ -32,6 +33,8 @@ This is a function-local AST heuristic. It does not comprehensively model:
 
 - Multi-function or interprocedural data flow.
 - Custom ORM managers, repository layers, aliases, or policy engines.
+- Flask-SQLAlchemy lookups keyed by arbitrary route values such as `username`;
+  these are not assumed to be IDORs because public profile/resource routes are common.
 - Positive-branch authorization patterns, complex `else`/nested branches, or
   guards whose behavior cannot be inferred statically.
 - All possible read sinks, indirect mutations, or framework response APIs.

@@ -68,8 +68,16 @@ def _lookup_call(node: ast.Call) -> bool:
         return node.func.id == "get_object_or_404"
     if not isinstance(node.func, ast.Attribute) or node.func.attr not in _LOOKUP_METHODS:
         return False
-    # Do not confuse request.args.get()/dict.get() with an ORM lookup.
-    # Limit the first version to expressions visibly rooted in a common
+    # Flask-SQLAlchemy exposes these two ORM lookup helpers directly on db.
+    # Keep the exception narrow: request.args.get()/dict.get() must never
+    # become an ORM lookup merely because their method is named "get".
+    if (
+        isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "db"
+        and node.func.attr in {"get_or_404", "first_or_404"}
+    ):
+        return True
+    # Other supported lookups must be visibly rooted in a common
     # Django/SQLAlchemy manager or query object.
     return any(
         isinstance(item, ast.Attribute) and item.attr in {"query", "objects"}
