@@ -15,7 +15,7 @@ def read_my_profile():
 @login_required
 def read_public_catalogue_item(item_id):
     # Public catalogue data is intentionally readable by every visitor.
-    item = CatalogueItem.query.get_or_404(item_id)
+    item = CatalogueItem.query.filter_by(id=item_id, is_public=True).first_or_404()
     return jsonify({"id": item.id, "label": item.label})
 
 
