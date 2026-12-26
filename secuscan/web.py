@@ -323,6 +323,11 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
     app = Flask(__name__)
     app.config["SECRET_KEY"] = None
 
+    @app.context_processor
+    def inject_csp_nonce() -> dict:
+        """Expose the request-scoped nonce to the dashboard template."""
+        return {"csp_nonce": g.csp_nonce}
+
     @app.before_request
     def validate_host_header() -> None:
         """Reject unexpected Host values and create a per-response CSP nonce."""
