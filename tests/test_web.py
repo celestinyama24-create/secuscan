@@ -250,6 +250,13 @@ def test_dashboard_shows_accessible_scan_trend_oldest_to_newest(tmp_path):
         report["target"] = f"/projects/trend-{index}"
         report["generated_at"] = (base + timedelta(days=index)).isoformat()
         report["summary"]["total_findings"] = finding_count
+        report["summary"]["by_severity"] = {
+            "critique": finding_count, "haute": 0, "moyenne": 0,
+            "faible": 0, "info": 0,
+        }
+        report["findings"] = [
+            dict(report["findings"][0]) for _ in range(finding_count)
+        ]
         save_report(report, tmp_path)
 
     client = create_app(tmp_path).test_client()
@@ -299,6 +306,10 @@ def test_dashboard_exports_filtered_history_as_formula_safe_csv(tmp_path):
     other = sample_report()
     other["target"] = "/projects/other"
     other["summary"]["risk_level"] = "faible"
+    other["summary"]["by_severity"] = {
+        "critique": 0, "haute": 0, "moyenne": 0, "faible": 1, "info": 0,
+    }
+    other["findings"][0]["severity"] = "faible"
     save_report(other, tmp_path)
 
     client = create_app(tmp_path).test_client()
