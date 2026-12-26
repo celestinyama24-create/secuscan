@@ -1618,6 +1618,24 @@ class _Visitor(ast.NodeVisitor):
         module, method = self._call_target(func)
         self._analyze_instance_method(node)
 
+        # MD5 and SHA-1 are unsuitable for security-sensitive hashing.
+        # hashlib exposes usedforsecurity=False for legitimate compatibility uses.
+        if module == "hashlib" and method in {"md5", "sha1"}:
+            used_for_security = next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "usedforsecurity"),
+                None,
+            )
+            explicitly_non_security = (
+                isinstance(used_for_security, ast.Constant)
+                and used_for_security.value is False
+            )
+            if not explicitly_non_security:
+                self._flag(
+                    node, "CRYPTO-001", SEV_MEDIUM,
+                    f"Utilisation de hashlib.{method} : cet algorithme n'est pas adapté à un usage cryptographique de sécurité.",
+                    "Pour les empreintes de sécurité, préférer SHA-256 ou SHA-3. Pour les mots de passe, utiliser une fonction dédiée comme Argon2id, scrypt ou PBKDF2.",
+                )
+
         # Tar archives can write outside the extraction directory when the
         # legacy fully-trusted extraction behavior is used (notably Python < 3.14).
         is_tar_extraction = (

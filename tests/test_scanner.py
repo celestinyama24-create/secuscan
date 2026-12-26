@@ -251,6 +251,34 @@ def test_detects_verify_false(tmp_path):
     assert "TLS-001" in f
 
 
+def test_detects_md5_used_for_security(tmp_path):
+    f = _scan(tmp_path, "import hashlib\ndigest = hashlib.md5(data).hexdigest()\n")
+    assert "CRYPTO-001" in f
+
+
+def test_detects_sha1_import_alias(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from hashlib import sha1 as legacy_digest\n"
+        "digest = legacy_digest(data).hexdigest()\n",
+    )
+    assert "CRYPTO-001" in f
+
+
+def test_does_not_flag_hashlib_md5_explicitly_used_for_non_security(tmp_path):
+    f = _scan(
+        tmp_path,
+        "import hashlib\n"
+        "digest = hashlib.md5(data, usedforsecurity=False).hexdigest()\n",
+    )
+    assert "CRYPTO-001" not in f
+
+
+def test_does_not_flag_unrelated_md5_function(tmp_path):
+    f = _scan(tmp_path, "digest = legacy.md5(data)\n")
+    assert "CRYPTO-001" not in f
+
+
 def test_clean_code_has_no_findings(tmp_path):
     f = _scan(
         tmp_path,
