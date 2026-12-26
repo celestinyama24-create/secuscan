@@ -104,3 +104,32 @@ def test_request_get_is_not_mistaken_for_an_orm_lookup(tmp_path):
     )
     result = scan_directory(source)
     assert not [finding for finding in result.findings if finding.rule == "IDOR-001"]
+
+
+def test_scanner_accepts_a_dominating_denial_guard_for_object_access(tmp_path):
+    source = tmp_path / "app.py"
+    source.write_text(
+        "def view(document_id):\n"
+        "    document = Document.objects.get(pk=document_id)\n"
+        "    if not can_access(document):\n"
+        "        abort(403)\n"
+        "    return JsonResponse({'id': document.id})\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(source)
+    assert not [finding for finding in result.findings if finding.rule == "IDOR-001"]
+
+
+def test_scanner_does_not_accept_an_authorization_guard_after_the_sink(tmp_path):
+    source = tmp_path / "app.py"
+    source.write_text(
+        "def view(document_id):\n"
+        "    document = Document.objects.get(pk=document_id)\n"
+        "    response = JsonResponse({'id': document.id})\n"
+        "    if not can_access(document):\n"
+        "        abort(403)\n"
+        "    return response\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(source)
+    assert [finding for finding in result.findings if finding.rule == "IDOR-001"]
