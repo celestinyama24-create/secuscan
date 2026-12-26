@@ -125,7 +125,7 @@ def test_scanner_does_not_accept_an_authorization_guard_after_the_sink(tmp_path)
     source.write_text(
         "def view(document_id):\n"
         "    document = Document.objects.get(pk=document_id)\n"
-        "    response = JsonResponse({'id': document.id})\n"
+        "    document.title = 'changed'\n"
         "    if not can_access(document):\n"
         "        abort(403)\n"
         "    return response\n",
