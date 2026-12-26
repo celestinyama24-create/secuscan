@@ -36,6 +36,33 @@ def sample_report(target="demo"):
     }
 
 
+def test_save_report_rejects_symlink_history_directory(tmp_path):
+    import pytest
+
+    real_directory = tmp_path / "real-history"
+    real_directory.mkdir()
+    linked_directory = tmp_path / "linked-history"
+    try:
+        linked_directory.symlink_to(real_directory, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Les liens symboliques ne sont pas disponibles sur cette plateforme.")
+
+    with pytest.raises(ValueError, match="lien symbolique"):
+        save_report(sample_report(), linked_directory)
+
+    assert list(real_directory.iterdir()) == []
+
+
+def test_save_report_rejects_non_directory_history_path(tmp_path):
+    import pytest
+
+    history_file = tmp_path / "not-a-directory"
+    history_file.write_text("not a directory", encoding="utf-8")
+
+    with pytest.raises((NotADirectoryError, ValueError)):
+        save_report(sample_report(), history_file)
+
+
 def test_save_list_and_load_history(tmp_path):
     scan_id = save_report(sample_report(), tmp_path)
 
