@@ -1750,6 +1750,14 @@ class _Visitor(ast.NodeVisitor):
         if not isinstance(node, ast.Call):
             return False
         module, method = self._call_target(node.func)
+        if module == "django.utils.html" and method == "format_html":
+            # format_html échappe les arguments de substitution ; la chaîne
+            # de format doit rester statique et contrôlée par le développeur.
+            return bool(
+                node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            )
         if method != "escape":
             return False
         if module in {"html", "markupsafe", "django.utils.html"}:
@@ -2080,6 +2088,7 @@ class _Visitor(ast.NodeVisitor):
         # Open redirect : une destination issue d'une requête est transmise à redirect().
         if (
             (module in {"flask", "django.shortcuts"} and method == "redirect")
+            or (module == "django.http" and method == "HttpResponseRedirect")
             or (module in {"starlette.responses", "fastapi.responses"} and method == "RedirectResponse")
         ):
             destination = node.args[0] if node.args else None
@@ -2159,6 +2168,15 @@ class _Visitor(ast.NodeVisitor):
                     marker in cookie_name
                     for marker in ("session", "auth", "token", "userid", "user_id", "jwt", "admin", "access", "refresh")
                 )
+            elif isinstance(cookie_key, ast.Attribute):
+                sensitive_cookie = cookie_key.attr.upper() in {"SESSION_COOKIE_NAME", "SESSION_COOKIE"}
+            elif isinstance(cookie_key, ast.Name):
+                sensitive_cookie = any(
+                    marker in cookie_key.id.lower()
+                    for marker in ("session", "auth", "token", "jwt", "access", "refresh")
+                )
+            else:
+                sensitive_cookie = False
                 if sensitive_cookie and samesite_none and not secure:
                     self._flag(
                         node, "COOKIE-002", SEV_MEDIUM,
@@ -2383,6 +2401,7 @@ class _Visitor(ast.NodeVisitor):
         # code lors du chargement d'un contenu contrôlé par un tiers.
         unsafe_deserializers = {
             "pickle": {"load", "loads"},
+            "marshal": {"load", "loads"},
             "dill": {"load", "loads"},
             "cloudpickle": {"load", "loads"},
             "joblib": {"load"},
