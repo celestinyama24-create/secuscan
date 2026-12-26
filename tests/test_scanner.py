@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from secuscan.scanner import scan_directory
 
 
