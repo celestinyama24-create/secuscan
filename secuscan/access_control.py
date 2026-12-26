@@ -142,26 +142,29 @@ def _function_access_findings(
         exposed = False
         for statement in node.body:
             for item in ast.walk(statement):
-                if isinstance(item, ast.Return) and any(
+                if isinstance(item, ast.Return) and item.value is not None and any(
                     isinstance(child, ast.Name) and child.id == object_name
-                    for child in ast.walk(item.value) if item.value is not None
+                    for child in ast.walk(item.value)
                 ):
                     exposed = True
                 elif isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute):
                     if item.func.attr in _MUTATION_METHODS and isinstance(item.func.value, ast.Name) and item.func.value.id == object_name:
                         exposed = True
-                elif isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name):
-                    if item.value.id == object_name:
-                        # Attribute assignment is a mutation; attribute reads in a
-                        # returned expression are handled by the Return check above.
-                        parent_is_assignment = any(
-                            isinstance(parent, (ast.Assign, ast.AnnAssign))
-                            and parent.value is not None
-                            and item in ast.walk(parent.value)
-                            for parent in ast.walk(statement)
-                        )
-                        if parent_is_assignment:
-                            exposed = True
+                elif isinstance(item, ast.Assign):
+                    if any(
+                        isinstance(target, ast.Attribute)
+                        and isinstance(target.value, ast.Name)
+                        and target.value.id == object_name
+                        for target in item.targets
+                    ):
+                        exposed = True
+                elif isinstance(item, ast.AnnAssign):
+                    if (
+                        isinstance(item.target, ast.Attribute)
+                        and isinstance(item.target.value, ast.Name)
+                        and item.target.value.id == object_name
+                    ):
+                        exposed = True
         if exposed:
             findings.append((
                 getattr(lookup, "lineno", getattr(node, "lineno", 0)),
