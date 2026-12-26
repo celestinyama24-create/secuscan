@@ -56,7 +56,7 @@ def load_baseline(path: str | Path) -> Counter:
         return Counter(_validated_finding_key(item) for item in data["findings"])
     except ValueError as exc:
         raise ValueError(
-            "Le fichier de ligne de base contient un constat incomplet ou invalide."
+            "Le fichier de ligne de base n'est pas un rapport JSON SecuScan valide : constat incomplet ou invalide."
         ) from exc
 
 
