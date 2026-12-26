@@ -2177,23 +2177,23 @@ class _Visitor(ast.NodeVisitor):
                 )
             else:
                 sensitive_cookie = False
-                if sensitive_cookie and samesite_none and not secure:
-                    self._flag(
-                        node, "COOKIE-002", SEV_MEDIUM,
-                        f"Le cookie sensible « {cookie_key.value} » utilise SameSite=None sans Secure.",
-                        "Définir secure=True lorsque SameSite=None est nécessaire ; sinon préférer SameSite=Lax ou Strict.",
-                    )
-                if sensitive_cookie and (not secure or not httponly):
-                    missing = []
-                    if not secure:
-                        missing.append("Secure")
-                    if not httponly:
-                        missing.append("HttpOnly")
-                    self._flag(
-                        node, "COOKIE-001", SEV_MEDIUM,
-                        f"Le cookie sensible « {cookie_key.value} » ne définit pas explicitement les attributs {' et '.join(missing)}.",
-                        "Définir secure=True et httponly=True pour les cookies d'authentification, puis choisir un SameSite adapté (Lax ou Strict lorsque possible).",
-                    )
+            if sensitive_cookie and samesite_none and not secure:
+                self._flag(
+                    node, "COOKIE-002", SEV_MEDIUM,
+                    f"Le cookie sensible « {ast.unparse(cookie_key) if cookie_key is not None else 'inconnu'} » utilise SameSite=None sans Secure.",
+                    "Définir secure=True lorsque SameSite=None est nécessaire ; sinon préférer SameSite=Lax ou Strict.",
+                )
+            if sensitive_cookie and (not secure or not httponly):
+                missing = []
+                if not secure:
+                    missing.append("Secure")
+                if not httponly:
+                    missing.append("HttpOnly")
+                self._flag(
+                    node, "COOKIE-001", SEV_MEDIUM,
+                    f"Le cookie sensible « {ast.unparse(cookie_key) if cookie_key is not None else 'inconnu'} » ne définit pas explicitement les attributs {' et '.join(missing)}.",
+                    "Définir secure=True et httponly=True pour les cookies d'authentification, puis choisir un SameSite adapté (Lax ou Strict lorsque possible).",
+                )
 
         if (
             isinstance(func, ast.Attribute)
