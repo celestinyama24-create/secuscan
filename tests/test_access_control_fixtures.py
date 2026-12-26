@@ -2,6 +2,8 @@
 import ast
 from pathlib import Path
 
+from secuscan.scanner import scan_directory
+
 
 ROOT = Path(__file__).parents[1] / "examples" / "access_control"
 
@@ -50,3 +52,43 @@ def test_django_safe_fixture_contains_owner_and_permission_guards():
     assert "owner=request.user" in source
     assert "request.user.has_perm" in source
     assert "is_public=True" in source
+
+
+
+def test_scanner_reports_candidates_in_vulnerable_access_control_fixtures():
+    for framework, filename in (
+        ("flask", "vulnerable.py"),
+        ("django", "vulnerable.py"),
+    ):
+        result = scan_directory(ROOT / framework / filename)
+        candidates = [finding for finding in result.findings if finding.rule == "IDOR-001"]
+        assert candidates, f"No IDOR candidate reported for {framework}/{filename}"
+
+
+def test_scanner_does_not_report_safe_or_public_access_control_fixtures():
+    for framework, filename in (
+        ("flask", "safe.py"),
+        ("django", "safe.py"),
+    ):
+        result = scan_directory(ROOT / framework / filename)
+        candidates = [finding for finding in result.findings if finding.rule == "IDOR-001"]
+        assert not candidates, f"Unexpected IDOR candidate for {framework}/{filename}"
+
+
+def test_scanner_skips_access_control_functions_with_branching_or_custom_guards(tmp_path):
+    source = tmp_path / "app.py"
+    source.write_text(
+        "def view(document_id):\n"
+        "    document = Document.objects.get(pk=document_id)\n"
+        "    if can_access(document):\n"
+        "        return JsonResponse({'id': document.id})\n"
+        "    return JsonResponse({'error': 'forbidden'}, status=403)\n"
+        "\n"
+        "def delegated(document_id):\n"
+        "    document = Document.objects.get(pk=document_id)\n"
+        "    authorize(document)\n"
+        "    return JsonResponse({'id': document.id})\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(source)
+    assert not [finding for finding in result.findings if finding.rule == "IDOR-001"]
