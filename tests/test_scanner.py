@@ -162,6 +162,46 @@ def test_does_not_flag_yaml_safe_loader_alias(tmp_path):
     assert "DESER-001" not in f
 
 
+def test_detects_tar_extractall_without_safe_filter(tmp_path):
+    f = _scan(
+        tmp_path,
+        "import tarfile\n"
+        "with tarfile.open('archive.tar') as archive:\n"
+        "    archive.extractall('/tmp/output')\n",
+    )
+    assert "ARCHIVE-001" in f
+
+
+def test_detects_tar_extractall_with_module_alias(tmp_path):
+    f = _scan(
+        tmp_path,
+        "import tarfile as tf\n"
+        "with tf.open('archive.tar') as bundle:\n"
+        "    bundle.extractall('/tmp/output')\n",
+    )
+    assert "ARCHIVE-001" in f
+
+
+def test_detects_explicit_fully_trusted_tar_filter(tmp_path):
+    f = _scan(
+        tmp_path,
+        "import tarfile\n"
+        "with tarfile.open('archive.tar') as archive:\n"
+        "    archive.extractall('/tmp/output', filter='fully_trusted')\n",
+    )
+    assert "ARCHIVE-001" in f
+
+
+def test_does_not_flag_tar_extraction_with_data_filter(tmp_path):
+    f = _scan(
+        tmp_path,
+        "import tarfile\n"
+        "with tarfile.open('archive.tar') as archive:\n"
+        "    archive.extractall('/tmp/output', filter='data')\n",
+    )
+    assert "ARCHIVE-001" not in f
+
+
 def test_detects_verify_false(tmp_path):
     f = _scan(tmp_path, "import requests\nrequests.get(url, verify=False)\n")
     assert "TLS-001" in f
