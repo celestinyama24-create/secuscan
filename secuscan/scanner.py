@@ -123,6 +123,7 @@ class _Visitor(_CallRulesMixin, ast.NodeVisitor):
         self.http_client_attrs: dict[str, str] = {}
         self.class_http_client_attrs: dict[str, dict[str, str]] = {}
         self._security_sensitive_assignment = False
+        self._active_function: ast.FunctionDef | ast.AsyncFunctionDef | None = None
 
     def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
         """Prépare les imports et les résumés locaux avant l'analyse du module."""
@@ -955,9 +956,14 @@ class _Visitor(_CallRulesMixin, ast.NodeVisitor):
             self.visit(node.returns)
         snapshot = self._scope_snapshot()
         self._clear_shadowed_names(node.args)
-        for statement in node.body:
-            self.visit(statement)
-        self._restore_scope(snapshot)
+        previous_function = self._active_function
+        self._active_function = node
+        try:
+            for statement in node.body:
+                self.visit(statement)
+        finally:
+            self._active_function = previous_function
+            self._restore_scope(snapshot)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:  # noqa: N802
         self.visit_FunctionDef(node)  # type: ignore[arg-type]
