@@ -4,10 +4,11 @@ from __future__ import annotations
 import csv
 from io import StringIO
 from pathlib import Path
+import secrets
 from typing import Optional
 from urllib.parse import urlsplit
 
-from flask import Flask, Response, abort, render_template_string, request, url_for
+from flask import Flask, Response, abort, g, render_template_string, request, url_for
 
 from .history import default_history_dir, list_history, load_history
 from .i18n import normalize_language, translate
@@ -19,7 +20,7 @@ DASHBOARD_TEMPLATE = """
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ title }} · SecuScan</title>
-  <style>
+  <style nonce="{{ csp_nonce }}">
     :root {
       color-scheme: dark;
       --bg:#080f1d; --surface:#101b2d; --surface-raised:#142238;
@@ -104,13 +105,16 @@ DASHBOARD_TEMPLATE = """
     .trend-list { list-style:none; margin:0; padding:0; display:grid; gap:13px; }
     .trend-item { display:grid; grid-template-columns:minmax(100px,1fr) 3fr auto; gap:14px; align-items:center; }
     .trend-target { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:12px; }
-    .trend-track { height:12px; overflow:hidden; border-radius:999px; background:var(--surface-raised); }
-    .trend-bar { display:block; height:100%; min-width:2px; border-radius:999px; background:linear-gradient(90deg,#36b8ed,#3677e5); }
+     .trend-progress { display:block; width:100%; height:12px; border:0; border-radius:999px; overflow:hidden; background:var(--surface-raised); accent-color:#248bd8; }
+    .trend-progress::-webkit-progress-bar { background:var(--surface-raised); border-radius:999px; }
+    .trend-progress::-webkit-progress-value { background:linear-gradient(90deg,#36b8ed,#3677e5); border-radius:999px; }
+    .trend-progress::-moz-progress-bar { background:linear-gradient(90deg,#36b8ed,#3677e5); border-radius:999px; }
     .trend-value { min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; font-size:13px; }
     .pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:18px 0; flex-wrap:wrap; }
     .page-link { display:inline-flex; border:1px solid var(--line); border-radius:10px; padding:9px 14px; background:var(--surface); }
     .page-link[aria-disabled="true"] { opacity:.45; pointer-events:none; }
     .page-status { color:var(--muted); font-size:13px; }
+    .page-footer { margin-top:28px; font-size:12px; }
     @media (max-width:720px) {
       main { width:min(100% - 28px,1240px); padding-top:16px; }
       header { padding:17px; border-radius:16px; }
@@ -183,7 +187,7 @@ DASHBOARD_TEMPLATE = """
         {% for scan in trend_scans %}
         <li class="trend-item">
           <span class="trend-target" title="{{ scan.target }}">{{ scan.date_label }} · {{ scan.target }}</span>
-          <span class="trend-track" role="img" aria-label="{{ scan.total_findings }} {{ labels['web.col_findings'] }}"><span class="trend-bar" style="width:{{ scan.bar_width }}%"></span></span>
+          <progress class="trend-progress" value="{{ scan.bar_width }}" max="100" aria-label="{{ scan.total_findings }} {{ labels['web.col_findings'] }}"></progress>
           <strong class="trend-value">{{ scan.total_findings }}</strong>
         </li>
         {% endfor %}
@@ -251,9 +255,9 @@ DASHBOARD_TEMPLATE = """
       </section>
     {% endif %}
   {% endif %}
-  <p class="muted" style="margin-top:28px;font-size:12px">{{ labels['web.footer'] }}</p>
+  <p class="muted page-footer">{{ labels['web.footer'] }}</p>
 </main>
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     const root = document.documentElement;
     const toggle = document.getElementById("theme-toggle");
@@ -321,7 +325,8 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
 
     @app.before_request
     def validate_host_header() -> None:
-        """Reject unexpected Host values to prevent DNS-rebinding access."""
+        """Reject unexpected Host values and create a per-response CSP nonce."""
+        g.csp_nonce = secrets.token_urlsafe(18)
         # Parse the complete authority instead of splitting on the last colon.
         # Accessing .port also rejects non-numeric and out-of-range ports.
         try:
@@ -352,7 +357,8 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
             "Content-Security-Policy",
             "default-src 'none'; base-uri 'none'; object-src 'none'; "
             "frame-ancestors 'none'; form-action 'self'; img-src 'none'; "
-            "connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+            f"connect-src 'none'; style-src 'nonce-{g.csp_nonce}'; "
+            f"script-src 'nonce-{g.csp_nonce}'"
         )
         response.headers.setdefault("Cache-Control", "no-store")
         return response
