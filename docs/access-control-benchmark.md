@@ -3,8 +3,7 @@
 ## Purpose
 
 This corpus gives SecuScan paired, intentionally vulnerable and intentionally safe
-Flask- and Django-style examples. It is a controlled regression benchmark, not a
-claim that the scanner currently detects IDOR.
+Flask- and Django-style examples. It is a controlled regression benchmark for the experimental `IDOR-001` candidate heuristic, not a claim of general IDOR coverage.
 
 **Never deploy the vulnerable examples.** They are deliberately insecure static
 fixtures and do not include a runnable application or real data.
@@ -18,10 +17,7 @@ fixtures and do not include a runnable application or real data.
 
 ## Current expected interpretation
 
-The benchmark currently measures scanner behavior and preserves the source examples.
-It does not assert that an IDOR rule exists. SecuScan has no dedicated access-control
-rule yet, so a scan that returns no IDOR finding is recorded as a known detection gap,
-not as evidence that the vulnerable code is safe.
+The benchmark asserts that both intentionally vulnerable fixtures produce `IDOR-001` and both safe fixtures do not. This validates only these controlled patterns. It does not establish that arbitrary IDORs are detected or that unflagged code is safe.
 
 The safe examples are equally important: a future detector must not flag owner-scoped
 queries, explicit object permission checks, or intentionally public catalogue data
@@ -41,6 +37,4 @@ merely because they contain object identifiers or lack an authentication decorat
 ## Limitations
 
 These fixtures are framework-shaped code snippets. They are not end-to-end Flask or
-Django applications, and no cross-user HTTP exploit is executed. A finding from a
-future static rule must remain a potential object-level authorization gap until
-independently verified.
+Django applications, and no cross-user HTTP exploit is executed. Every `IDOR-001` finding is a potential object-level authorization gap until independently verified. The detector does not execute cross-user HTTP exploits.
