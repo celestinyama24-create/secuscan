@@ -69,3 +69,26 @@ def test_detects_insecure_django_deployment_settings(tmp_path, source):
 def test_does_not_flag_safe_or_unrelated_django_settings(tmp_path, source):
     findings = _findings(tmp_path, source)
     assert not [f for f in findings if f.rule == "CFG-002"]
+
+
+@pytest.mark.parametrize("source", [
+    "SESSION_COOKIE_SECURE = False\n",
+    "CSRF_COOKIE_SECURE: bool = False\n",
+    "SETTINGS = {'SESSION_COOKIE_SECURE': False}\n",
+    "SETTINGS = {'CSRF_COOKIE_SECURE': False}\n",
+])
+def test_detects_django_session_and_csrf_cookies_without_secure(tmp_path, source):
+    findings = _findings(tmp_path, source)
+    assert any(f.rule == "COOKIE-003" for f in findings)
+
+
+@pytest.mark.parametrize("source", [
+    "SESSION_COOKIE_SECURE = True\n",
+    "CSRF_COOKIE_SECURE = True\n",
+    "SESSION_COOKIE_HTTPONLY = True\n",
+    "CSRF_COOKIE_HTTPONLY = False\n",
+    "SESSION_COOKIE_SAMESITE = \"Lax\"\n",
+])
+def test_does_not_flag_secure_or_unrelated_cookie_settings(tmp_path, source):
+    findings = _findings(tmp_path, source)
+    assert not [f for f in findings if f.rule == "COOKIE-003"]

@@ -490,6 +490,35 @@ class _Visitor(ast.NodeVisitor):
                     "Définir explicitement les noms d'hôte attendus dans ALLOWED_HOSTS.",
                 )
 
+    def _check_django_cookie_setting(
+        self, target: ast.AST, value: ast.AST, node: ast.AST
+    ) -> None:
+        """Detect Django session/CSRF cookies explicitly sent without Secure."""
+        name = None
+        if isinstance(target, ast.Name):
+            name = target.id
+        elif isinstance(target, ast.Attribute):
+            name = target.attr
+        elif isinstance(target, ast.Constant) and isinstance(target.value, str):
+            name = target.value
+        elif (
+            isinstance(target, ast.Subscript)
+            and isinstance(target.slice, ast.Constant)
+            and isinstance(target.slice.value, str)
+        ):
+            name = target.slice.value
+        if (
+            name in {"SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE"}
+            and isinstance(value, ast.Constant)
+            and value.value is False
+        ):
+            cookie_type = "session" if name == "SESSION_COOKIE_SECURE" else "CSRF"
+            self._flag(
+                node, "COOKIE-003", SEV_MEDIUM,
+                f"Le cookie Django {cookie_type} est explicitement configuré sans l'attribut Secure.",
+                "Activer " + name + " en production et servir l'application exclusivement en HTTPS.",
+            )
+
     def _check_debug_assignment(self, target: ast.AST, value: ast.AST, node: ast.AST) -> None:
         """Repère les paramètres DEBUG explicitement activés dans le code."""
         if not isinstance(value, ast.Constant) or value.value is not True:
@@ -543,6 +572,7 @@ class _Visitor(ast.NodeVisitor):
                 self._check_secret_mapping_entry(key, value, node)
                 self._check_debug_assignment(key, value, node)
                 self._check_django_security_setting(key, value, node)
+                self._check_django_cookie_setting(key, value, node)
         self.generic_visit(node)
 
     @staticmethod
@@ -698,6 +728,7 @@ class _Visitor(ast.NodeVisitor):
             self._check_secret_assignment(target, node.value, node)
             self._check_debug_assignment(target, node.value, node)
             self._check_django_security_setting(target, node.value, node)
+            self._check_django_cookie_setting(target, node.value, node)
         previous_sensitive = self._security_sensitive_assignment
         self._security_sensitive_assignment = any(
             self._security_sensitive_target(target) for target in node.targets
@@ -711,6 +742,7 @@ class _Visitor(ast.NodeVisitor):
         # Couvre les déclarations annotées pour les mêmes flux que les affectations simples.
         if node.value is not None:
             self._check_django_security_setting(node.target, node.value, node)
+            self._check_django_cookie_setting(node.target, node.value, node)
             if isinstance(node.target, ast.Name):
                 name = node.target.id
                 container_items = self._container_sql_items(node.value)
