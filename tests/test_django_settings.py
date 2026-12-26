@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from secuscan.scanner import scan_directory
 
 
@@ -40,3 +42,30 @@ def test_does_not_flag_debug_false_or_unrelated_debug_keyword(tmp_path):
 def test_detects_secret_cookie_key_in_django_settings(tmp_path):
     findings = _findings(tmp_path, 'SECRET_COOKIE_KEY = "PYGOAT"\n')
     assert any(f.rule == "SEC-001" for f in findings)
+
+
+@pytest.mark.parametrize("source", [
+    "SECURE_SSL_REDIRECT = False\n",
+    "SECURE_CONTENT_TYPE_NOSNIFF: bool = False\n",
+    "SECURE_HSTS_SECONDS = 0\n",
+    "SECURE_HSTS_SECONDS = -1\n",
+    "ALLOWED_HOSTS = ['*']\n",
+    "SETTINGS = {'SECURE_SSL_REDIRECT': False}\n",
+    "SETTINGS = {'ALLOWED_HOSTS': ['*']}\n",
+])
+def test_detects_insecure_django_deployment_settings(tmp_path, source):
+    findings = _findings(tmp_path, source)
+    assert any(f.rule == "CFG-002" for f in findings)
+
+
+@pytest.mark.parametrize("source", [
+    "SECURE_SSL_REDIRECT = True\n",
+    "SECURE_CONTENT_TYPE_NOSNIFF = True\n",
+    "SECURE_HSTS_SECONDS = 31536000\n",
+    "ALLOWED_HOSTS = ['example.com', '.example.com']\n",
+    "DEBUG = False\n",
+    "SECURE_HSTS_SECONDS = True\n",
+])
+def test_does_not_flag_safe_or_unrelated_django_settings(tmp_path, source):
+    findings = _findings(tmp_path, source)
+    assert not [f for f in findings if f.rule == "CFG-002"]
