@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts
-          for target in examples/access_control/flask/vulnerable.py examples/access_control/flask/safe.py examples/access_control/django/vulnerable.py examples/access_control/django/safe.py; do
+          for target in examples/access_control/flask/vulnerable.py examples/access_control/flask/safe.py examples/access_control/flask/guarded.py examples/access_control/django/vulnerable.py examples/access_control/django/safe.py examples/access_control/django/guarded.py; do
             name="$(echo "$target" | tr '/' '_')"
             set +e
             secuscan "$target" --json --no-history --fail-on info > "artifacts/$name.json"
@@ -53,8 +53,8 @@ jobs:
           from pathlib import Path
 
           reports = sorted(Path("artifacts").glob("*.json"))
-          if len(reports) != 4:
-              raise SystemExit(f"Expected 4 reports, found {len(reports)}")
+          if len(reports) != 6:
+              raise SystemExit(f"Expected 6 reports, found {len(reports)}")
           lines = [
               "## SecuScan — access-control benchmark",
               "",
@@ -67,8 +67,8 @@ jobs:
               rules = {finding.get("rule") for finding in findings}
               if "vulnerable" in path.stem and "IDOR-001" not in rules:
                   raise SystemExit(f"Expected IDOR-001 in vulnerable fixture {path.name}")
-              if "safe" in path.stem and "IDOR-001" in rules:
-                  raise SystemExit(f"Unexpected IDOR-001 in safe fixture {path.name}")
+              if ("safe" in path.stem or "guarded" in path.stem) and "IDOR-001" in rules:
+                  raise SystemExit(f"Unexpected IDOR-001 in safe/guarded fixture {path.name}")
               lines.append(f"| {path.stem} | {len(findings)} |")
               for finding in findings:
                   print(
