@@ -2154,9 +2154,9 @@ def test_does_not_flag_starlette_response_with_json_media_type(tmp_path):
 def test_does_not_assume_generic_starlette_response_is_html(tmp_path):
     findings = _scan(
         tmp_path,
-        "from starlette.responses import Response\\n"
-        "from fastapi import Request\\n"
-        "async def view(request: Request):\\n"
-        "    return Response(request.query_params.get('name'))\\n",
+        "from starlette.responses import Response\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return Response(request.query_params.get('name'))\n",
     )
     assert "XSS-003" not in findings
