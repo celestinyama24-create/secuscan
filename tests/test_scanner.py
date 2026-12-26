@@ -249,7 +249,7 @@ def test_does_not_flag_verified_default_ssl_context(tmp_path):
 def test_detects_obsolete_tls_context_protocol(tmp_path):
     f = _scan(
         tmp_path,
-        "import ssl\\ncontext = ssl.SSLContext(ssl.PROTOCOL_TLSv1)\\n",
+        "import ssl\ncontext = ssl.SSLContext(ssl.PROTOCOL_TLSv1)\n",
     )
     assert "TLS-003" in f
 
@@ -257,7 +257,7 @@ def test_detects_obsolete_tls_context_protocol(tmp_path):
 def test_detects_obsolete_tls_protocol_with_module_alias(tmp_path):
     f = _scan(
         tmp_path,
-        "import ssl as tls\\ncontext = tls.SSLContext(tls.PROTOCOL_TLSv1_1)\\n",
+        "import ssl as tls\ncontext = tls.SSLContext(tls.PROTOCOL_TLSv1_1)\n",
     )
     assert "TLS-003" in f
 
@@ -265,7 +265,7 @@ def test_detects_obsolete_tls_protocol_with_module_alias(tmp_path):
 def test_does_not_flag_modern_tls_client_context(tmp_path):
     f = _scan(
         tmp_path,
-        "import ssl\\ncontext = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)\\n",
+        "import ssl\ncontext = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)\n",
     )
     assert "TLS-003" not in f
 
