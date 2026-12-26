@@ -105,7 +105,7 @@ L'audit interroge les bases publiques de vulnérabilités et nécessite une conn
 
 Les fichiers `poetry.lock`, `Pipfile.lock` (Pipenv) et `uv.lock` ne sont pas lus directement par `pip-audit` et ne sont donc pas annoncés comme pris en charge. Pour ces gestionnaires, exportez les dépendances vers un fichier compatible `requirements.txt` avant l'audit.
 
-La sortie JSON produit un rapport versionné contenant la cible, la date UTC de génération, le nombre total de constats, leur répartition par sévérité, le niveau de risque le plus élevé observé et le détail des constats avec leurs correctifs. Le niveau de risque reprend la sévérité la plus élevée trouvée ; SecuScan ne calcule pas de score numérique arbitraire.
+La sortie JSON produit un rapport versionné contenant la cible, la date UTC de génération, le nombre total de constats, leur répartition par sévérité, le niveau de risque le plus élevé observé et le détail des constats avec leurs correctifs. Le niveau de risque reprend la sévérité la plus élevée trouvée ; SecuScan ne calcule pas de score numérique arbitraire. Le contrat du rapport 1.2 est décrit dans `docs/report-format.md` et formalisé par `schemas/report-1.2.schema.json`.
 
 Codes de sortie : `0` = aucun constat au-dessus du seuil, `1` = constats détectés, `2` = erreur d'audit.
 
