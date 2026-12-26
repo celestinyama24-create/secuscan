@@ -106,3 +106,47 @@ def test_export_pdf_splits_very_long_finding_across_pages(tmp_path):
 
     assert pdf_bytes.startswith(b"%PDF")
     assert len(re.findall(rb"/Type\s*/Page\b", pdf_bytes)) >= 2
+
+
+
+def test_export_pdf_replaces_symlink_without_overwriting_its_target(tmp_path):
+    import pytest
+
+    victim = tmp_path / "important.txt"
+    victim.write_text("keep this content", encoding="utf-8")
+    destination = tmp_path / "report.pdf"
+    try:
+        destination.symlink_to(victim)
+    except (OSError, NotImplementedError):
+        pytest.skip("Les liens symboliques ne sont pas disponibles sur cette plateforme.")
+
+    output = export_pdf(
+        {"summary": {"by_severity": {}}, "findings": []},
+        str(destination),
+    )
+
+    assert output == destination
+    assert not destination.is_symlink()
+    assert destination.read_bytes().startswith(b"%PDF")
+    assert victim.read_text(encoding="utf-8") == "keep this content"
+
+
+def test_export_pdf_preserves_existing_report_when_generation_fails(tmp_path, monkeypatch):
+    import pytest
+    from secuscan import report_pdf
+
+    destination = tmp_path / "existing.pdf"
+    destination.write_bytes(b"previous report")
+
+    def fail_build(self, story, **kwargs):
+        raise RuntimeError("simulated PDF generation failure")
+
+    monkeypatch.setattr(report_pdf.SimpleDocTemplate, "build", fail_build)
+    with pytest.raises(RuntimeError, match="simulated"):
+        export_pdf(
+            {"summary": {"by_severity": {}}, "findings": []},
+            str(destination),
+        )
+
+    assert destination.read_bytes() == b"previous report"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["existing.pdf"]
