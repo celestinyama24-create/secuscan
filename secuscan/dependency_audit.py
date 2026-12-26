@@ -54,6 +54,43 @@ def find_locked_project_dirs(root: Path) -> List[Path]:
     return sorted(projects)
 
 
+def _validate_pip_audit_payload(payload: object, source: Path) -> dict:
+    """Validate the JSON contract before treating an audit as complete."""
+    message = f"Structure JSON inattendue de pip-audit pour {source}."
+    if not isinstance(payload, dict) or not isinstance(payload.get("dependencies"), list):
+        raise DependencyAuditError(message)
+
+    for dependency in payload["dependencies"]:
+        if (
+            not isinstance(dependency, dict)
+            or not isinstance(dependency.get("name"), str)
+            or not dependency["name"].strip()
+            or not isinstance(dependency.get("version"), str)
+            or not dependency["version"].strip()
+            or not isinstance(dependency.get("vulns"), list)
+        ):
+            raise DependencyAuditError(message)
+        for vulnerability in dependency["vulns"]:
+            if (
+                not isinstance(vulnerability, dict)
+                or not isinstance(vulnerability.get("id"), str)
+                or not vulnerability["id"].strip()
+                or (
+                    "fix_versions" in vulnerability
+                    and (
+                        not isinstance(vulnerability["fix_versions"], list)
+                        or any(not isinstance(version, str) for version in vulnerability["fix_versions"])
+                    )
+                )
+                or (
+                    vulnerability.get("description") is not None
+                    and not isinstance(vulnerability.get("description"), str)
+                )
+            ):
+                raise DependencyAuditError(message)
+    return payload
+
+
 def _run_pip_audit(command: list[str], source: Path, timeout: int) -> dict:
     try:
         completed = subprocess.run(
@@ -88,17 +125,15 @@ def _run_pip_audit(command: list[str], source: Path, timeout: int) -> dict:
         raise DependencyAuditError(
             f"Réponse JSON invalide de pip-audit pour {source}."
         ) from exc
-    if not isinstance(payload, dict) or not isinstance(payload.get("dependencies", []), list):
-        raise DependencyAuditError(f"Structure JSON inattendue de pip-audit pour {source}.")
-    return payload
+    return _validate_pip_audit_payload(payload, source)
 
 
 def _add_vulnerabilities(payload: dict, source: Path, result: ScanResult) -> None:
-    for dependency in payload.get("dependencies", []):
-        package = dependency.get("name", "paquet inconnu")
-        version = dependency.get("version", "version inconnue")
-        for vulnerability in dependency.get("vulns", []):
-            vuln_id = vulnerability.get("id", "identifiant inconnu")
+    for dependency in payload["dependencies"]:
+        package = dependency["name"]
+        version = dependency["version"]
+        for vulnerability in dependency["vulns"]:
+            vuln_id = vulnerability["id"]
             fixes = vulnerability.get("fix_versions") or []
             fix_text = ", ".join(fixes) if fixes else "Aucune version corrigée indiquée"
             description = (vulnerability.get("description") or "").strip()
