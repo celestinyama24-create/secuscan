@@ -37,7 +37,7 @@ def test_flask_safe_fixture_contains_owner_scoping_and_public_endpoint():
     source = _source("flask", "safe.py")
     assert "owner_id=current_user.id" in source
     assert "def read_public_catalogue_item" in source
-    assert "CatalogueItem.query.get_or_404" in source
+    assert "is_public=True" in source
 
 
 def test_django_vulnerable_fixture_contains_unscoped_object_retrieval():
