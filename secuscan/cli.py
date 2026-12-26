@@ -175,12 +175,14 @@ def _main(argv: Optional[List[str]] = None) -> int:
     result = scan_directory(root)
 
     dependency_audit_status = None
+    dependency_audit_incomplete = False
     if args.dependencies:
         requirement_files = find_requirement_files(root)
         locked_projects = find_locked_project_dirs(root)
         dependency_file_count = len(requirement_files) + len(locked_projects)
         if not dependency_file_count:
             dependency_audit_status = {"status": "not_run", "reason": "no_supported_files"}
+            dependency_audit_incomplete = True
             print(translate("cli.dependencies_no_files", args.language), file=sys.stderr)
         else:
             try:
@@ -188,6 +190,7 @@ def _main(argv: Optional[List[str]] = None) -> int:
             except DependencyAuditError as exc:
                 if str(exc) in {"pip-audit-unavailable", "pip-audit n'est pas installé"}:
                     dependency_audit_status = {"status": "not_run", "reason": "pip_audit_unavailable"}
+                    dependency_audit_incomplete = True
                     print(translate("cli.dependencies_unavailable", args.language), file=sys.stderr)
                 else:
                     print(translate("cli.dependencies_error", args.language, error=exc), file=sys.stderr)
