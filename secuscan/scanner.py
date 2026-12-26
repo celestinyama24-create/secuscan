@@ -489,6 +489,28 @@ class _Visitor(ast.NodeVisitor):
                     "ALLOWED_HOSTS autorise tous les hôtes avec le joker « * ».",
                     "Définir explicitement les noms d'hôte attendus dans ALLOWED_HOSTS.",
                 )
+        elif (
+            name == "SECURE_REFERRER_POLICY"
+            and isinstance(value, ast.Constant)
+            and isinstance(value.value, str)
+            and value.value.strip().lower() == "unsafe-url"
+        ):
+            self._flag(
+                node, "CFG-003", SEV_MEDIUM,
+                "SECURE_REFERRER_POLICY utilise « unsafe-url » et peut transmettre l'URL complète à des sites tiers.",
+                "Préférer une politique limitant les informations du référent, par exemple strict-origin-when-cross-origin ou no-referrer.",
+            )
+        elif (
+            name == "SECURE_CROSS_ORIGIN_OPENER_POLICY"
+            and isinstance(value, ast.Constant)
+            and isinstance(value.value, str)
+            and value.value.strip().lower() == "unsafe-none"
+        ):
+            self._flag(
+                node, "CFG-003", SEV_MEDIUM,
+                "SECURE_CROSS_ORIGIN_OPENER_POLICY utilise « unsafe-none » et désactive l'isolation des contextes de navigation.",
+                "Conserver same-origin lorsque l'application le permet, ou choisir une politique COOP adaptée après vérification des flux inter-fenêtres.",
+            )
 
     def _check_django_cookie_setting(
         self, target: ast.AST, value: ast.AST, node: ast.AST
