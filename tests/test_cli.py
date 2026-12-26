@@ -231,3 +231,150 @@ def test_cli_reports_failed_dependency_audit_when_all_inputs_fail(tmp_path, caps
     report = json.loads(capsys.readouterr().out)
     assert report["dependency_audit"]["status"] == "failed"
     assert report["dependency_audit"]["reason"] == "all_inputs_failed"
+
+
+def test_cli_version_option(capsys):
+    from secuscan import __version__
+
+    try:
+        main(["--version"])
+    except SystemExit as exc:
+        assert exc.code == 0
+    else:
+        raise AssertionError("--version should exit through argparse")
+    assert __version__ in capsys.readouterr().out
+
+
+def test_cli_rejects_port_outside_valid_range(tmp_path):
+    import pytest
+
+    with pytest.raises(SystemExit) as exc:
+        main([str(tmp_path), "--port", "70000", "--no-history"])
+    assert exc.value.code == 2
+
+
+def test_cli_rejects_port_without_web(tmp_path):
+    import pytest
+
+    source = tmp_path / "clean.py"
+    source.write_text("print('safe')\\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main([str(source), "--port", "5001", "--no-history"])
+    assert exc.value.code == 2
+
+
+def test_cli_rejects_analysis_options_with_web(monkeypatch):
+    import pytest
+
+    monkeypatch.setattr("secuscan.cli.run_web_server", lambda *_args, **_kwargs: None, raising=False)
+    with pytest.raises(SystemExit) as exc:
+        main(["--web", "--json"])
+    assert exc.value.code == 2
+
+
+def test_cli_web_mode_starts_dashboard(monkeypatch, tmp_path):
+    from secuscan import web
+
+    called = {}
+    monkeypatch.setattr(
+        web, "run_web_server",
+        lambda history_dir, port: called.update(history_dir=history_dir, port=port),
+    )
+    assert main(["--web", "--port", "5050", "--history-dir", str(tmp_path)]) == 0
+    assert called == {"history_dir": tmp_path, "port": 5050}
+
+
+def test_cli_web_mode_reports_missing_optional_dependency(monkeypatch, capsys):
+    import builtins
+
+    original_import = builtins.__import__
+
+    def blocked_import(name, *args, **kwargs):
+        if name == "secuscan.web":
+            raise ImportError("simulated missing Flask")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", blocked_import)
+    assert main(["--web"]) == 2
+    assert "pip install -e" in capsys.readouterr().err
+
+
+def test_cli_history_error_returns_error_code(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("secuscan.cli.load_history", lambda *_args: (_ for _ in ()).throw(ValueError("bad history")))
+    assert main(["--show-history", "invalid", "--history-dir", str(tmp_path)]) == 2
+    assert "bad history" in capsys.readouterr().err
+
+
+def test_cli_baseline_error_returns_error_code(tmp_path, capsys, monkeypatch):
+    source = tmp_path / "clean.py"
+    source.write_text("print('safe')\\n", encoding="utf-8")
+    monkeypatch.setattr("secuscan.baseline.load_baseline", lambda *_args: (_ for _ in ()).throw(ValueError("bad baseline")))
+    assert main([str(source), "--baseline", str(tmp_path / "baseline.json"), "--no-history"]) == 2
+    assert "bad baseline" in capsys.readouterr().err
+
+
+def test_cli_history_save_error_returns_error_code(tmp_path, capsys, monkeypatch):
+    source = tmp_path / "clean.py"
+    source.write_text("print('safe')\\n", encoding="utf-8")
+    monkeypatch.setattr("secuscan.cli.save_report", lambda *_args: (_ for _ in ()).throw(OSError("disk full")))
+    assert main([str(source), "--history-dir", str(tmp_path / "history")]) == 2
+    assert "disk full" in capsys.readouterr().err
+
+
+def test_cli_sarif_export_error_returns_error_code(tmp_path, capsys, monkeypatch):
+    source = tmp_path / "clean.py"
+    source.write_text("print('safe')\\n", encoding="utf-8")
+    from secuscan import sarif
+    monkeypatch.setattr(sarif, "export_sarif", lambda *_args: (_ for _ in ()).throw(OSError("read only")))
+    assert main([str(source), "--sarif", str(tmp_path / "out.sarif"), "--no-history"]) == 2
+    assert "read only" in capsys.readouterr().err
+
+
+def test_cli_pdf_export_error_returns_error_code(tmp_path, capsys, monkeypatch):
+    source = tmp_path / "clean.py"
+    source.write_text("print('safe')\\n", encoding="utf-8")
+    from secuscan import report_pdf
+    monkeypatch.setattr(report_pdf, "export_pdf", lambda *_args: (_ for _ in ()).throw(OSError("disk full")))
+    assert main([str(source), "--pdf", str(tmp_path / "out.pdf"), "--no-history"]) == 2
+    assert "disk full" in capsys.readouterr().err
+
+
+def test_cli_returns_error_when_dependency_audit_fails_unexpectedly(tmp_path, capsys, monkeypatch):
+    source = tmp_path / "project"
+    source.mkdir()
+    (source / "requirements.txt").write_text("flask==3.0.0\\n", encoding="utf-8")
+    monkeypatch.setattr(
+        "secuscan.cli.scan_dependencies",
+        lambda *_args: (_ for _ in ()).throw(
+            __import__("secuscan.dependency_audit", fromlist=["DependencyAuditError"]).DependencyAuditError("unexpected failure")
+        ),
+    )
+    assert main([str(source), "--dependencies", "--no-history"]) == 2
+    assert "unexpected failure" in capsys.readouterr().err
+
+
+def test_cli_history_and_show_history_are_mutually_exclusive(tmp_path):
+    import pytest
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--history", "--show-history", "abc", "--history-dir", str(tmp_path)])
+    assert exc.value.code == 2
+
+
+def test_cli_analysis_requires_a_path():
+    import pytest
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--no-history"])
+    assert exc.value.code == 2
+
+
+def test_main_handles_broken_pipe(monkeypatch):
+    import secuscan.cli as cli
+
+    monkeypatch.setattr(cli, "_main", lambda _argv: (_ for _ in ()).throw(BrokenPipeError()))
+    class BrokenStdout:
+        def close(self):
+            raise OSError("already closed")
+    monkeypatch.setattr(cli.sys, "stdout", BrokenStdout())
+    assert cli.main([]) == cli.EXIT_CLEAN
