@@ -42,6 +42,10 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
         name="CellText", parent=styles["BodyText"], fontSize=8,
         leading=11, wordWrap="CJK",
     ))
+    styles.add(ParagraphStyle(
+        name="FindingTitle", parent=styles["Heading3"], fontSize=9,
+        leading=12, textColor=colors.white, spaceAfter=0,
+    ))
 
     def para(value: Any, style: str = "CellText") -> Paragraph:
         return Paragraph(escape(str(value if value is not None else "-")), styles[style])
@@ -109,22 +113,33 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
     else:
         for index, finding in enumerate(findings, start=1):
             severity = translate("severity." + str(finding.get("severity", "")), language)
-            story.append(Paragraph(
-                f"{index}. {escape(str(finding.get('rule', 'Unknown rule')))}"
-                f" — {escape(severity.upper())}",
-                styles["Heading3"],
-            ))
             details = [
+                [Paragraph(
+                    f"{index}. {escape(str(finding.get('rule', 'Unknown rule')))}"
+                    f" — {escape(severity.upper())}",
+                    styles["FindingTitle"],
+                ), ""],
                 [para(translate("report.file_line", language)),
                  para(str(finding.get("file", "-")) + ":" + str(finding.get("line", "-")))],
                 [para(translate("report.description", language)), para(finding.get("message", "-"))],
                 [para(translate("report.recommendation", language)), para(finding.get("fix", "-"))],
             ]
-            detail_table = Table(details, colWidths=[43 * mm, 117 * mm], hAlign="LEFT")
+            # Keep each finding's title attached to its details. Long descriptions
+            # may span pages instead of making ReportLab fail on an oversized row.
+            detail_table = Table(
+                details, colWidths=[43 * mm, 117 * mm],
+                hAlign="LEFT", repeatRows=1, splitInRow=1,
+            )
             detail_table.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF0F6")),
+                ("SPAN", (0, 0), (-1, 0)),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
+                ("BACKGROUND", (0, 1), (0, -1), colors.HexColor("#EAF0F6")),
                 ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#C7D2DE")),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, 0), 7),
+                ("RIGHTPADDING", (0, 0), (-1, 0), 7),
+                ("TOPPADDING", (0, 0), (-1, 0), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
                 ("LEFTPADDING", (0, 0), (-1, -1), 6),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 6),
                 ("TOPPADDING", (0, 0), (-1, -1), 5),
