@@ -92,3 +92,23 @@ def test_detects_django_session_and_csrf_cookies_without_secure(tmp_path, source
 def test_does_not_flag_secure_or_unrelated_cookie_settings(tmp_path, source):
     findings = _findings(tmp_path, source)
     assert not [f for f in findings if f.rule == "COOKIE-003"]
+
+
+@pytest.mark.parametrize("source", [
+    "SESSION_COOKIE_HTTPONLY = False\\n",
+    "SESSION_COOKIE_HTTPONLY: bool = False\\n",
+    "SETTINGS = {'SESSION_COOKIE_HTTPONLY': False}\\n",
+])
+def test_detects_django_session_cookie_without_httponly(tmp_path, source):
+    findings = _findings(tmp_path, source)
+    assert any(f.rule == "COOKIE-004" for f in findings)
+
+
+@pytest.mark.parametrize("source", [
+    "SESSION_COOKIE_HTTPONLY = True\\n",
+    "CSRF_COOKIE_HTTPONLY = False\\n",
+    "SESSION_COOKIE_SECURE = False\\n",
+])
+def test_does_not_flag_safe_or_unrelated_httponly_settings(tmp_path, source):
+    findings = _findings(tmp_path, source)
+    assert not [f for f in findings if f.rule == "COOKIE-004"]
