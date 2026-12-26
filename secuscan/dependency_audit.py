@@ -14,6 +14,17 @@ class DependencyAuditError(RuntimeError):
     """Erreur d'exécution ou de lecture de pip-audit."""
 
 
+class DependencyAuditBatchError(DependencyAuditError):
+    """Some dependency inputs failed after other inputs were audited successfully."""
+
+    def __init__(self, errors: List[str], partial_result: ScanResult, checked_count: int, total_count: int):
+        self.errors = errors
+        self.partial_result = partial_result
+        self.checked_count = checked_count
+        self.total_count = total_count
+        super().__init__("; ".join(errors))
+
+
 _EXCLUDED = {".git", ".venv", "venv", "node_modules", "__pycache__"}
 
 
@@ -165,10 +176,30 @@ def audit_locked_project(project_dir: Path, result: ScanResult, timeout: int = 1
 
 
 def scan_dependencies(root: Path) -> ScanResult:
-    """Audite les requirements et les lockfiles PEP 751 trouvés sous root."""
+    """Audite toutes les entrées prises en charge sans perdre les résultats partiels.
+
+    Les erreurs d'une entrée ne masquent plus les résultats des autres. Si au moins
+    une entrée échoue, une DependencyAuditBatchError transporte les constats déjà
+    obtenus ainsi que le détail des entrées en échec.
+    """
+    requirements_files = find_requirement_files(Path(root))
+    locked_projects = find_locked_project_dirs(Path(root))
+    targets = [(path, audit_requirements_file) for path in requirements_files]
+    targets.extend((path, audit_locked_project) for path in locked_projects)
     result = ScanResult()
-    for requirements_file in find_requirement_files(Path(root)):
-        audit_requirements_file(requirements_file, result)
-    for project_dir in find_locked_project_dirs(Path(root)):
-        audit_locked_project(project_dir, result)
+    errors: List[str] = []
+    checked_count = 0
+
+    for source, audit in targets:
+        try:
+            partial = ScanResult()
+            audit(source, partial)
+        except DependencyAuditError as exc:
+            errors.append(f"{source}: {exc}")
+            continue
+        result.findings.extend(partial.findings)
+        checked_count += 1
+
+    if errors:
+        raise DependencyAuditBatchError(errors, result, checked_count, len(targets))
     return result
