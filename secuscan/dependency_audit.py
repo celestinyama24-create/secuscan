@@ -25,7 +25,11 @@ class DependencyAuditBatchError(DependencyAuditError):
         super().__init__("; ".join(errors))
 
 
-_EXCLUDED = {".git", ".venv", "venv", "node_modules", "__pycache__"}
+_EXCLUDED = {
+    ".git", ".venv", "venv", "node_modules", "__pycache__",
+    ".tox", ".nox", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+    ".cache", ".eggs", "build", "dist",
+}
 
 
 def _inside_excluded_directory(path: Path) -> bool:
