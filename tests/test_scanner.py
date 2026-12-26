@@ -202,6 +202,31 @@ def test_does_not_flag_tar_extraction_with_data_filter(tmp_path):
     assert "ARCHIVE-001" not in f
 
 
+def test_detects_insecure_tempfile_mktemp(tmp_path):
+    f = _scan(tmp_path, "import tempfile\npath = tempfile.mktemp()\n")
+    assert "TMP-001" in f
+
+
+def test_detects_imported_tempfile_mktemp_alias(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from tempfile import mktemp as temporary_name\n"
+        "path = temporary_name()\n",
+    )
+    assert "TMP-001" in f
+
+
+def test_does_not_flag_atomic_tempfile_creation(tmp_path):
+    f = _scan(
+        tmp_path,
+        "import tempfile\n"
+        "fd, path = tempfile.mkstemp()\n"
+        "with tempfile.NamedTemporaryFile() as stream:\n"
+        "    pass\n",
+    )
+    assert "TMP-001" not in f
+
+
 def test_detects_verify_false(tmp_path):
     f = _scan(tmp_path, "import requests\nrequests.get(url, verify=False)\n")
     assert "TLS-001" in f
