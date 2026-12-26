@@ -197,3 +197,21 @@ def test_dependency_audit_batch_error_when_every_input_fails(tmp_path, monkeypat
     assert captured.value.checked_count == 0
     assert captured.value.total_count == 1
     assert captured.value.partial_result.findings == []
+
+
+
+def test_dependency_discovery_skips_generated_and_tool_cache_directories(tmp_path):
+    excluded = [
+        ".tox", ".nox", ".mypy_cache", ".pytest_cache",
+        ".ruff_cache", ".cache", ".eggs", "build", "dist",
+    ]
+    for directory in excluded:
+        target = tmp_path / directory
+        target.mkdir()
+        (target / "requirements-generated.txt").write_text(
+            "ignored-package==1.0\\n", encoding="utf-8"
+        )
+        (target / "pylock.toml").write_text("", encoding="utf-8")
+
+    assert find_requirement_files(tmp_path) == []
+    assert find_locked_project_dirs(tmp_path) == []
