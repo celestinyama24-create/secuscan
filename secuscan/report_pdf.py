@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from html import escape
+import os
 from pathlib import Path
+import tempfile
 from typing import Any, Dict
 
 from reportlab.lib import colors
@@ -21,6 +23,13 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
     if output.suffix.lower() != ".pdf":
         output = output.with_suffix(".pdf")
     output.parent.mkdir(parents=True, exist_ok=True)
+    # Build beside the destination, then atomically replace it. This avoids
+    # following a destination symlink and preserves an existing report if
+    # PDF generation fails part-way through.
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{output.name}.", suffix=".tmp", dir=str(output.parent)
+    )
+    os.close(descriptor)
 
     language = report.get("language", "en")
     styles = getSampleStyleSheet()
@@ -162,5 +171,13 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
         title=translate("report.title", language),
         author="SecuScan",
     )
-    document.build(story, onFirstPage=footer, onLaterPages=footer)
+    try:
+        document.build(story, onFirstPage=footer, onLaterPages=footer)
+        os.replace(temporary_name, output)
+    except Exception:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
     return output
