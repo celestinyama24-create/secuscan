@@ -22,7 +22,7 @@ be interpreted as access-control coverage. In particular:
 This is an explicit coverage gap, not a claim that every application scanned by
 SecuScan is vulnerable.
 
-## Required validation cases before adding a rule
+## Current experimental rule scope\n\n`IDOR-001` currently looks for a request-derived identifier (including common `*_id` / `*_pk` route parameters) used in a recognized ORM lookup, followed by a direct return of the object or a mutation call/attribute assignment. It suppresses cases with recognized owner/tenant query keywords, explicit `is_public=True` scope, or a recognized permission/helper call in the same function.\n\nThe implementation deliberately skips functions containing branching, loops, exception handling, context managers, or match statements because it does not yet prove that a guard dominates every sensitive sink. Authentication decorators alone do not count as object-level authorization. This is a function-local heuristic; aliases, custom query abstractions, indirect sinks, multi-function flows, and framework-specific authorization policies are not comprehensively modeled.\n\n## Required validation cases before enabling broader coverage
 
 | Case | Example shape | Expected result |
 |---|---|---|
