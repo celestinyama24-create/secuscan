@@ -243,7 +243,7 @@ def test_scanner_skips_generated_and_tool_cache_directories(tmp_path):
 
 def test_scanner_refuses_symlinked_file_root(tmp_path):
     outside = tmp_path / "outside.py"
-    outside.write_text("eval(user_input)\\n", encoding="utf-8")
+    outside.write_text("eval(user_input)\n", encoding="utf-8")
     link = tmp_path / "linked.py"
     link.symlink_to(outside)
 
@@ -254,7 +254,7 @@ def test_scanner_refuses_symlinked_file_root(tmp_path):
 def test_scanner_refuses_symlinked_directory_root(tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
-    (outside / "app.py").write_text("eval(user_input)\\n", encoding="utf-8")
+    (outside / "app.py").write_text("eval(user_input)\n", encoding="utf-8")
     link = tmp_path / "linked-project"
     link.symlink_to(outside, target_is_directory=True)
 
