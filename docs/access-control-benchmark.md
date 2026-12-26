@@ -12,12 +12,12 @@ fixtures and do not include a runnable application or real data.
 
 | Framework | Vulnerable examples | Safe examples |
 |---|---|---|
-| Flask | Unscoped profile read; unscoped profile update | Owner-scoped profile read/update; public catalogue read |
-| Django | Unscoped document read; unscoped document deletion | Owner-scoped document read/update; explicit object permission; public catalogue read |
+| Flask | Unscoped profile read; unscoped profile update | Owner-scoped profile read/update; public catalogue read; simple dominating object guard |
+| Django | Unscoped document read; unscoped document deletion | Owner-scoped document read/update; explicit object permission; public catalogue read; simple dominating permission guard |
 
 ## Current expected interpretation
 
-The benchmark asserts that both intentionally vulnerable fixtures produce `IDOR-001` and both safe fixtures do not. This validates only these controlled patterns. It does not establish that arbitrary IDORs are detected or that unflagged code is safe.
+The benchmark asserts that the vulnerable fixtures produce `IDOR-001`, while owner-scoped, public, and simple dominating-guard fixtures do not. This validates only these controlled patterns. It does not establish that arbitrary IDORs are detected or that unflagged code is safe.
 
 The safe examples are equally important: a future detector must not flag owner-scoped
 queries, explicit object permission checks, or intentionally public catalogue data
@@ -27,12 +27,10 @@ merely because they contain object identifiers or lack an authentication decorat
 
 - `tests/test_access_control_fixtures.py` parses every fixture as Python and checks
   that the vulnerable and safe examples retain their intended structural properties.
-- The GitHub Actions workflow scans all four fixture files, stores JSON reports, and
-  publishes finding counts. It does not turn the current lack of IDOR detection into
-  a false green security claim.
-- A future IDOR implementation must add explicit expected-rule assertions for the
-  vulnerable cases and negative assertions for safe cases before the feature is
-  considered validated.
+- The GitHub Actions workflow scans all six fixture files, stores JSON reports, and
+  publishes finding counts. It asserts positive findings on vulnerable examples and
+  negative findings on owner-scoped, public, and guarded examples.
+- The guard-specific tests verify that a simple denial check occurs after lookup and before the sensitive operation. A guard placed after a mutation must not suppress the candidate. This remains a narrow static-analysis test, not an end-to-end authorization proof.
 
 ## Limitations
 
