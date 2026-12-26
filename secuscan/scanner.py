@@ -747,6 +747,7 @@ class _Visitor(ast.NodeVisitor):
             self._check_secret_assignment(node.target, node.value, node)
             self._check_debug_assignment(node.target, node.value, node)
         self.generic_visit(node)
+        self._security_sensitive_assignment = previous_sensitive
 
     def _scope_snapshot(self) -> dict[str, object]:
         """Copie les états locaux afin qu'une fonction n'empoisonne pas l'analyse d'une autre."""
