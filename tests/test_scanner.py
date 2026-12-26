@@ -2408,8 +2408,8 @@ def test_does_not_flag_nonsecurity_random_values(tmp_path, source):
 
 
 def test_scanner_accepts_utf8_bom_and_detects_os_system(tmp_path):
-    source = b"import os\\nos.system(input())\\n"
-    (tmp_path / "bom.py").write_bytes(b"\\xef\\xbb\\xbf" + source)
+    source = b"import os\nos.system(input())\n"
+    (tmp_path / "bom.py").write_bytes(b"\xef\xbb\xbf" + source)
 
     result = scan_directory(tmp_path)
 
@@ -2420,8 +2420,8 @@ def test_scanner_accepts_utf8_bom_and_detects_os_system(tmp_path):
 def test_recursion_error_in_one_file_does_not_abort_directory_scan(tmp_path, monkeypatch):
     import secuscan.scanner as scanner_module
 
-    (tmp_path / "pathological.py").write_text("value = 1\\n", encoding="utf-8")
-    (tmp_path / "secrets.py").write_text('SECRET_KEY = "hardcoded-test-secret"\\n', encoding="utf-8")
+    (tmp_path / "pathological.py").write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "secrets.py").write_text('SECRET_KEY = "hardcoded-test-secret"\n', encoding="utf-8")
     original_visit = scanner_module._Visitor.visit
 
     def visit_with_pathological_failure(visitor, node):
