@@ -47,7 +47,16 @@ def _read_history_text(path: Path) -> str:
 def save_report(report: Dict[str, Any], history_dir: Path) -> str:
     """Enregistre un rapport JSON et retourne son identifiant de consultation."""
     history_dir = Path(history_dir).expanduser()
+    # Never write scan reports through a caller-controlled directory symlink.
+    if history_dir.is_symlink():
+        raise ValueError("Le répertoire d'historique ne peut pas être un lien symbolique.")
     history_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        directory_mode = os.lstat(history_dir).st_mode
+    except OSError:
+        raise
+    if not stat.S_ISDIR(directory_mode):
+        raise ValueError("Le répertoire d'historique doit être un vrai répertoire.")
     if os.name == "posix" and history_dir == default_history_dir():
         # Les rapports peuvent contenir des chemins et des constats sensibles.
         os.chmod(history_dir, 0o700)
