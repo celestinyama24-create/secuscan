@@ -92,6 +92,15 @@ secuscan --history --language de
 
 Les messages de sauvegarde et les erreurs de consultation de l'historique suivent la même langue.
 
+## Détection des générateurs aléatoires non sûrs
+
+La règle `CRYPTO-002` signale l'affectation de valeurs issues du module Python `random`
+à des variables dont le nom indique un usage sensible (jeton, secret, mot de passe,
+clé d'API, identifiant de session, nonce ou valeur CSRF). Le module `random` n'est
+pas conçu pour générer des secrets imprévisibles. Utilisez le module `secrets`
+(`token_urlsafe`, `token_bytes`, `randbelow`) ou `os.urandom()`.
+Les usages ordinaires de `random` ne sont pas signalés.
+
 ## Utilisation
 
 ```bash
