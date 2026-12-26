@@ -115,11 +115,11 @@ def test_does_not_flag_safe_or_unrelated_httponly_settings(tmp_path, source):
 
 
 @pytest.mark.parametrize("source", [
-    'SECURE_REFERRER_POLICY = "unsafe-url"\\n',
-    'SECURE_REFERRER_POLICY: str = "unsafe-url"\\n',
-    'SETTINGS = {"SECURE_REFERRER_POLICY": "unsafe-url"}\\n',
-    'SECURE_CROSS_ORIGIN_OPENER_POLICY = "unsafe-none"\\n',
-    'SETTINGS = {"SECURE_CROSS_ORIGIN_OPENER_POLICY": "unsafe-none"}\\n',
+    'SECURE_REFERRER_POLICY = "unsafe-url"\n',
+    'SECURE_REFERRER_POLICY: str = "unsafe-url"\n',
+    'SETTINGS = {"SECURE_REFERRER_POLICY": "unsafe-url"}\n',
+    'SECURE_CROSS_ORIGIN_OPENER_POLICY = "unsafe-none"\n',
+    'SETTINGS = {"SECURE_CROSS_ORIGIN_OPENER_POLICY": "unsafe-none"}\n',
 ])
 def test_detects_unsafe_django_browser_policies(tmp_path, source):
     findings = _findings(tmp_path, source)
@@ -127,11 +127,11 @@ def test_detects_unsafe_django_browser_policies(tmp_path, source):
 
 
 @pytest.mark.parametrize("source", [
-    'SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"\\n',
-    'SECURE_REFERRER_POLICY = "no-referrer"\\n',
-    'SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"\\n',
-    'SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin-allow-popups"\\n',
-    'DEBUG = True\\n',
+    'SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"\n',
+    'SECURE_REFERRER_POLICY = "no-referrer"\n',
+    'SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"\n',
+    'SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin-allow-popups"\n',
+    'DEBUG = True\n',
 ])
 def test_does_not_flag_safe_or_unrelated_browser_policies(tmp_path, source):
     findings = _findings(tmp_path, source)
