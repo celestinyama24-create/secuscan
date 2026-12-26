@@ -11,6 +11,7 @@ from typing import List, Optional
 from . import __version__
 from .i18n import localize_finding, normalize_language, translate
 from .dependency_audit import (
+    DependencyAuditBatchError,
     DependencyAuditError,
     find_locked_project_dirs,
     find_requirement_files,
@@ -187,6 +188,41 @@ def _main(argv: Optional[List[str]] = None) -> int:
         else:
             try:
                 dependency_result = scan_dependencies(root)
+            except DependencyAuditBatchError as exc:
+                result.findings.extend(exc.partial_result.findings)
+                dependency_audit_incomplete = True
+                if exc.checked_count:
+                    dependency_audit_status = {
+                        "status": "partial",
+                        "files_checked": exc.checked_count,
+                        "files_total": exc.total_count,
+                        "failed_files": exc.errors,
+                    }
+                    print(
+                        translate("cli.dependencies_error", args.language, error=exc),
+                        file=sys.stderr,
+                    )
+                elif all("pip-audit-unavailable" in error for error in exc.errors):
+                    dependency_audit_status = {
+                        "status": "not_run",
+                        "reason": "pip_audit_unavailable",
+                        "files_checked": 0,
+                        "files_total": exc.total_count,
+                        "failed_files": exc.errors,
+                    }
+                    print(translate("cli.dependencies_unavailable", args.language), file=sys.stderr)
+                else:
+                    dependency_audit_status = {
+                        "status": "failed",
+                        "reason": "all_inputs_failed",
+                        "files_checked": 0,
+                        "files_total": exc.total_count,
+                        "failed_files": exc.errors,
+                    }
+                    print(
+                        translate("cli.dependencies_error", args.language, error=exc),
+                        file=sys.stderr,
+                    )
             except DependencyAuditError as exc:
                 if str(exc) in {"pip-audit-unavailable", "pip-audit n'est pas installé"}:
                     dependency_audit_status = {"status": "not_run", "reason": "pip_audit_unavailable"}
@@ -197,7 +233,11 @@ def _main(argv: Optional[List[str]] = None) -> int:
                     return EXIT_ERROR
             else:
                 result.findings.extend(dependency_result.findings)
-                dependency_audit_status = {"status": "completed", "files_checked": dependency_file_count}
+                dependency_audit_status = {
+                    "status": "completed",
+                    "files_checked": dependency_file_count,
+                    "files_total": dependency_file_count,
+                }
 
     fixed_keys: list = []
     if args.baseline:
