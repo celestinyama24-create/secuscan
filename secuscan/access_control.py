@@ -77,23 +77,59 @@ def _lookup_call(node: ast.Call) -> bool:
     )
 
 
-def _function_has_unsupported_control_flow(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    # We do not reason about dominance or branch reachability yet.
-    return any(
-        isinstance(item, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.Match, ast.With))
-        for statement in node.body
-        for item in ast.walk(statement)
+def _authorization_call(node: ast.AST) -> bool:
+    return isinstance(node, ast.Call) and (
+        (isinstance(node.func, ast.Attribute) and node.func.attr in _AUTH_CALLS)
+        or (isinstance(node.func, ast.Name) and node.func.id in _AUTH_CALLS)
     )
 
 
-def _function_has_authorization_call(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+def _terminates_guard_body(statements: list[ast.stmt]) -> bool:
+    # The denial branch must terminate before execution can reach the sink.
+    for statement in statements:
+        if isinstance(statement, (ast.Return, ast.Raise)):
+            return True
+        if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+            if isinstance(statement.value.func, ast.Name) and statement.value.func.id in {
+                "abort", "deny", "forbidden",
+            }:
+                return True
+    return False
+
+
+def _is_dominating_authorization_guard(item: ast.If) -> bool:
+    # Support only: if not permission_check(...): return/raise/abort(...)
+    # More complex branches remain outside the rule's confidence boundary.
+    test = item.test
+    return (
+        isinstance(test, ast.UnaryOp)
+        and isinstance(test.op, ast.Not)
+        and _authorization_call(test.operand)
+        and _terminates_guard_body(item.body)
+        and not item.orelse
+    )
+
+
+def _function_has_unsupported_control_flow(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     for item in ast.walk(node):
-        if not isinstance(item, ast.Call):
-            continue
-        method = item.func.attr if isinstance(item.func, ast.Attribute) else (
-            item.func.id if isinstance(item.func, ast.Name) else ""
-        )
-        if method in _AUTH_CALLS:
+        if isinstance(item, ast.If):
+            if not _is_dominating_authorization_guard(item):
+                return True
+        elif isinstance(item, (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.Match, ast.With)):
+            return True
+    return False
+
+
+def _function_has_authorization_call(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    # A standalone/custom authorization call is treated as unresolved and suppresses
+    # a confident finding. Validated dominating guards are handled explicitly above.
+    guarded_calls = {
+        id(item.test.operand)
+        for item in ast.walk(node)
+        if isinstance(item, ast.If) and _is_dominating_authorization_guard(item)
+    }
+    for item in ast.walk(node):
+        if _authorization_call(item) and id(item) not in guarded_calls:
             return True
     return False
 
