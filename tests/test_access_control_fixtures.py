@@ -133,3 +133,11 @@ def test_scanner_does_not_accept_an_authorization_guard_after_the_sink(tmp_path)
     )
     result = scan_directory(source)
     assert [finding for finding in result.findings if finding.rule == "IDOR-001"]
+
+
+def test_guarded_flask_and_django_fixtures_are_not_reported_as_idor():
+    for framework in ("flask", "django"):
+        path = ROOT / framework / "guarded.py"
+        result = scan_directory(path)
+        candidates = [finding for finding in result.findings if finding.rule == "IDOR-001"]
+        assert not candidates, f"Unexpected IDOR candidate for guarded {framework} fixture"
