@@ -264,9 +264,10 @@ def test_dashboard_shows_accessible_scan_trend_oldest_to_newest(tmp_path):
     assert "Évolution des constats · 10 dernières analyses" in page
     assert page.index("/projects/trend-0") < page.index("/projects/trend-1") < page.index("/projects/trend-2")
     assert 'aria-label="5 Constats"' in page
-    assert 'style="width:60%"' in page
-    assert 'style="width:20%"' in page
-    assert 'style="width:100%"' in page
+    assert 'class="trend-progress" value="60"' in page
+    assert 'class="trend-progress" value="20"' in page
+    assert 'class="trend-progress" value="100"' in page
+    assert 'style="width:' not in page
 
 
 def test_dashboard_trend_is_limited_to_latest_ten_scans(tmp_path):
@@ -365,8 +366,15 @@ def test_dashboard_sets_security_and_no_store_headers(tmp_path):
         assert response.headers["X-Frame-Options"] == "DENY"
         assert response.headers["Referrer-Policy"] == "no-referrer"
         assert response.headers["Cache-Control"] == "no-store"
-        assert "default-src 'none'" in response.headers["Content-Security-Policy"]
-        assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
+        csp = response.headers["Content-Security-Policy"]
+        assert "default-src 'none'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert "'unsafe-inline'" not in csp
+        if response.mimetype == "text/html":
+            import re
+            nonce = re.search(r"style-src 'nonce-([^']+)'", csp).group(1)
+            assert f'<style nonce="{nonce}">' in response.get_data(as_text=True)
+            assert f'<script nonce="{nonce}">' in response.get_data(as_text=True)
         assert response.headers["Permissions-Policy"] == (
             "camera=(), microphone=(), geolocation=()"
         )
