@@ -1,0 +1,92 @@
+name: Access-control benchmark
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "secuscan/**"
+      - "examples/access_control/**"
+      - "tests/test_access_control_fixtures.py"
+      - "docs/access-control-benchmark.md"
+      - ".github/workflows/access-control-benchmark.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Scan vulnerable and safe access-control fixtures
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install SecuScan and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . pytest
+      - name: Validate fixture structure
+        run: python -m pytest -q tests/test_access_control_fixtures.py
+      - name: Scan benchmark fixtures
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          for target in examples/access_control/flask/vulnerable.py examples/access_control/flask/safe.py examples/access_control/django/vulnerable.py examples/access_control/django/safe.py; do
+            name="$(echo "$target" | tr '/' '_')"
+            set +e
+            secuscan "$target" --json --no-history --fail-on info > "artifacts/$name.json"
+            scan_status=$?
+            set -e
+            if [ "$scan_status" -gt 1 ]; then
+              echo "SecuScan failed for $target with exit code $scan_status"
+              exit "$scan_status"
+            fi
+          done
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          reports = sorted(Path("artifacts").glob("*.json"))
+          if len(reports) != 4:
+              raise SystemExit(f"Expected 4 reports, found {len(reports)}")
+          lines = [
+              "## SecuScan — access-control benchmark",
+              "",
+              "| Fixture | Findings |",
+              "|---|---:|",
+          ]
+          for path in reports:
+              report = json.loads(path.read_text(encoding="utf-8"))
+              findings = report.get("findings", [])
+              lines.append(f"| {path.stem} | {len(findings)} |")
+              for finding in findings:
+                  print(
+                      f"{path.stem}: {finding.get('rule')} "
+                      f"{finding.get('file')}:{finding.get('line')}"
+                  )
+          lines.extend([
+              "",
+              "This is a measurement baseline. No IDOR rule is currently asserted; "
+              "zero findings in a vulnerable fixture must not be interpreted as safe.",
+              "",
+              "See docs/access-control-benchmark.md for scope and limitations.",
+          ])
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(
+              "\n".join(lines) + "\n", encoding="utf-8"
+          )
+          print("\n".join(lines))
+          PY
+      - name: Upload access-control benchmark reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: secuscan-access-control-benchmark
+          path: artifacts/*.json
+          if-no-files-found: error
+          retention-days: 30
