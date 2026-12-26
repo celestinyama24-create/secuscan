@@ -101,6 +101,13 @@ pas conçu pour générer des secrets imprévisibles. Utilisez le module `secret
 (`token_urlsafe`, `token_bytes`, `randbelow`) ou `os.urandom()`.
 Les usages ordinaires de `random` ne sont pas signalés.
 
+### Configuration de déploiement Django
+
+La règle `CFG-002` signale les configurations explicitement risquées : redirection HTTPS
+désactivée, protection MIME désactivée, HSTS sans durée positive ou `ALLOWED_HOSTS`
+ouvert à tous les hôtes. Ces réglages doivent être vérifiés pour l'environnement de
+production ; les besoins du développement local peuvent différer.
+
 ## Utilisation
 
 ```bash
