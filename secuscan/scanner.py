@@ -98,6 +98,7 @@ class _Visitor(ast.NodeVisitor):
         self.untrusted_path_names: set[str] = set()
         self.pathlib_path_names: set[str] = set()
         self.upload_file_names: set[str] = set()
+        self.tar_archive_names: set[str] = set()
         self.uploaded_files_collection_names: set[str] = set()
         self.unsafe_upload_filename_names: set[str] = set()
         # Résumés prudents des sinks atteignables par les paramètres des fonctions locales.
@@ -341,6 +342,24 @@ class _Visitor(ast.NodeVisitor):
             self.function_return_summaries[node.name] = summaries
         else:
             self.function_return_summaries.pop(node.name, None)
+
+    def visit_With(self, node: ast.With) -> None:  # noqa: N802
+        """Track TarFile context managers so extract/extractall calls are recognized."""
+        tracked = []
+        for item in node.items:
+            if not isinstance(item.context_expr, ast.Call) or item.optional_vars is None:
+                continue
+            module, method = self._call_target(item.context_expr.func)
+            if module == "tarfile" and method == "open" and isinstance(item.optional_vars, ast.Name):
+                name = item.optional_vars.id
+                self.tar_archive_names.add(name)
+                tracked.append(name)
+        for item in node.items:
+            self.visit(item.context_expr)
+        for statement in node.body:
+            self.visit(statement)
+        for name in tracked:
+            self.tar_archive_names.discard(name)
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -1598,6 +1617,38 @@ class _Visitor(ast.NodeVisitor):
         func = node.func
         module, method = self._call_target(func)
         self._analyze_instance_method(node)
+
+        # Tar archives can write outside the extraction directory when the
+        # legacy fully-trusted extraction behavior is used (notably Python < 3.14).
+        is_tar_extraction = (
+            module == "tarfile" and method in {"extract", "extractall"}
+        ) or (
+            isinstance(func, ast.Attribute)
+            and func.attr in {"extract", "extractall"}
+            and isinstance(func.value, ast.Name)
+            and func.value.id in self.tar_archive_names
+        ) or (
+            isinstance(func, ast.Attribute)
+            and func.attr in {"extract", "extractall"}
+            and isinstance(func.value, ast.Call)
+            and self._call_target(func.value.func) == ("tarfile", "open")
+        )
+        if is_tar_extraction:
+            extraction_filter = next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "filter"),
+                None,
+            )
+            safe_filter = (
+                isinstance(extraction_filter, ast.Constant)
+                and extraction_filter.value == "data"
+            )
+            if not safe_filter:
+                self._flag(
+                    node, "ARCHIVE-001", SEV_HIGH,
+                    "Extraction TAR sans filtre de sécurité explicite : des chemins ou liens malveillants peuvent écrire hors du dossier cible sur les versions Python concernées.",
+                    "Utiliser extractall(..., filter='data') ou extract(..., filter='data') et valider séparément la destination d'extraction.",
+                )
+
 
         # Suit les mutations explicites des dictionnaires qui stockent des fragments SQL.
         if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
