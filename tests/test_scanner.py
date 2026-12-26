@@ -137,6 +137,26 @@ def test_detects_yaml_explicit_unsafe_loader(tmp_path):
     assert "DESER-001" in f
 
 
+def test_detects_yaml_load_all_without_safe_loader(tmp_path):
+    f = _scan(tmp_path, "import yaml\nfor item in yaml.load_all(stream):\n    pass\n")
+    assert "DESER-001" in f
+
+
+def test_detects_yaml_unsafe_load_all(tmp_path):
+    f = _scan(tmp_path, "import yaml\nitems = yaml.unsafe_load_all(stream)\n")
+    assert "DESER-001" in f
+
+
+def test_detects_imported_yaml_load_all_alias(tmp_path):
+    f = _scan(tmp_path, "from yaml import load_all as read_documents\nread_documents(stream)\n")
+    assert "DESER-001" in f
+
+
+def test_does_not_flag_yaml_load_all_with_safe_loader(tmp_path):
+    f = _scan(tmp_path, "import yaml\nitems = yaml.load_all(stream, Loader=yaml.SafeLoader)\n")
+    assert "DESER-001" not in f
+
+
 def test_does_not_flag_yaml_safe_loader_alias(tmp_path):
     f = _scan(tmp_path, "from yaml import load, SafeLoader\nload(payload, Loader=SafeLoader)\n")
     assert "DESER-001" not in f

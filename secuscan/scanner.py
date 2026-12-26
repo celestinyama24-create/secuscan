@@ -2030,14 +2030,14 @@ class _Visitor(ast.NodeVisitor):
                     "Activer autoescape=True ou utiliser select_autoescape pour les templates HTML/XML.",
                 )
 
-        if module == "yaml" and method in {"load", "unsafe_load"}:
+        if module == "yaml" and method in {"load", "load_all", "unsafe_load", "unsafe_load_all"}:
             safe_loader_names = {("yaml", "SafeLoader"), ("yaml", "CSafeLoader")}
             is_safe = any(
                 keyword.arg == "Loader"
                 and self._call_target(keyword.value) in safe_loader_names
                 for keyword in node.keywords
             )
-            if method == "unsafe_load" or not is_safe:
+            if method in {"unsafe_load", "unsafe_load_all"} or not is_safe:
                 self._flag(
                     node, "DESER-001", SEV_HIGH,
                     "Chargement YAML avec un chargeur non sûr ou sans Loader sûr : un document malveillant peut provoquer une désérialisation dangereuse.",
