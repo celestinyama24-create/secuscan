@@ -66,14 +66,10 @@ def test_reports_known_vulnerability(tmp_path, monkeypatch):
 
 
 def test_missing_pip_audit_module_with_exit_code_one_is_unavailable(tmp_path, monkeypatch):
-    (tmp_path / "requirements.txt").write_text(
-        "flask==0.12.2\nrequests==2.19.0\n", encoding="utf-8"
-    )
+    (tmp_path / "requirements.txt").write_text("flask==0.12.2\nrequests==2.19.0\n", encoding="utf-8")
 
     def fake_run(command, **kwargs):
-        return subprocess.CompletedProcess(
-            command, 1, "", "/usr/bin/python: No module named pip_audit"
-        )
+        return subprocess.CompletedProcess(command, 1, "", "/usr/bin/python: No module named pip_audit")
 
     monkeypatch.setattr("secuscan.dependency_audit.subprocess.run", fake_run)
     with pytest.raises(DependencyAuditError, match="pip-audit-unavailable"):
@@ -134,4 +130,25 @@ def test_invalid_json_raises_clear_error(tmp_path, monkeypatch):
 
     monkeypatch.setattr("secuscan.dependency_audit.subprocess.run", fake_run)
     with pytest.raises(DependencyAuditError, match="JSON invalide"):
+        scan_dependencies(tmp_path)
+
+
+@pytest.mark.parametrize("payload", [
+    {},
+    {"dependencies": None},
+    {"dependencies": ["flask"]},
+    {"dependencies": [{"name": "flask", "version": "3.0.0", "vulns": {}}]},
+    {"dependencies": [{"name": "flask", "version": "3.0.0", "vulns": ["not-a-vulnerability"]}]},
+    {"dependencies": [{"name": "flask", "version": "3.0.0", "vulns": [{"id": "CVE-TEST", "fix_versions": "3.1"}]}]},
+    {"dependencies": [{"name": "", "version": "3.0.0", "vulns": []}]},
+])
+def test_malformed_pip_audit_json_is_an_error(tmp_path, monkeypatch, payload):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("flask==3.0.0\n", encoding="utf-8")
+
+    def fake_run(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
+
+    monkeypatch.setattr("secuscan.dependency_audit.subprocess.run", fake_run)
+    with pytest.raises(DependencyAuditError, match="Structure JSON inattendue"):
         scan_dependencies(tmp_path)
