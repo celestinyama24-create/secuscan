@@ -2474,3 +2474,15 @@ def test_django_format_html_is_recognized_as_escaped(tmp_path):
         "    return HttpResponse(format_html('<p>{}</p>', request.GET.get('name')))\n",
     )
     assert "XSS-003" not in findings
+
+
+
+def test_does_not_flag_md5_used_as_gravatar_avatar_identifier(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from hashlib import md5\n"
+        "def avatar(email, size):\n"
+        "    digest = md5(email.lower().encode('utf-8')).hexdigest()\n"
+        "    return f'https://www.gravatar.com/avatar/{digest}?s={size}'\n",
+    )
+    assert "CRYPTO-001" not in f
