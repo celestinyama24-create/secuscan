@@ -1785,8 +1785,8 @@ class _Visitor(ast.NodeVisitor):
             ):
                 self._flag(
                     node, "REDIR-001", SEV_MEDIUM,
-                    "La destination d'une redirection dépend d'une donnée de requête ; une redirection vers un site externe non autorisé est possible.",
-                    "N'accepter que des chemins relatifs ou des destinations appartenant à une liste d'hôtes autorisés, et valider la destination avant la redirection.",
+                    "La destination d'une redirection dépend d'une donnée de requête ; un contrôle du seul netloc ne valide pas le schéma et peut laisser passer une destination dangereuse.",
+                    "Pour une redirection relative, vérifier que scheme et netloc sont tous deux vides après parsing ; sinon, n'accepter que http/https et des hôtes explicitement autorisés avant la redirection.",
                 )
 
         # XXE : activation explicite des entités générales ou paramétriques SAX.
