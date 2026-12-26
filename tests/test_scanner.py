@@ -2435,3 +2435,42 @@ def test_recursion_error_in_one_file_does_not_abort_directory_scan(tmp_path, mon
 
     assert any(f.rule == "PARSE-001" and f.file.endswith("pathological.py") for f in result.findings)
     assert any(f.rule == "SEC-001" and f.file.endswith("secrets.py") for f in result.findings)
+
+
+def test_detects_marshal_deserialization(tmp_path):
+    findings = _scan(tmp_path, "import marshal\\nmarshal.loads(payload)\\n")
+    assert "DESER-002" in findings
+
+
+def test_detects_django_http_response_redirect_from_request(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from django.http import HttpResponseRedirect\\n"
+        "def view(request):\\n"
+        "    return HttpResponseRedirect(request.GET.get('next'))\\n",
+    )
+    assert "REDIR-001" in findings
+
+
+def test_detects_django_session_cookie_name_from_settings(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from django.conf import settings\\n"
+        "from django.http import HttpResponse\\n"
+        "def view(request):\\n"
+        "    response = HttpResponse()\\n"
+        "    response.set_cookie(settings.SESSION_COOKIE_NAME, request.GET.get('token'))\\n"
+        "    return response\\n",
+    )
+    assert "COOKIE-001" in findings
+
+
+def test_django_format_html_is_recognized_as_escaped(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from django.http import HttpResponse\\n"
+        "from django.utils.html import format_html\\n"
+        "def view(request):\\n"
+        "    return HttpResponse(format_html('<p>{}</p>', request.GET.get('name')))\\n",
+    )
+    assert "XSS-003" not in findings
