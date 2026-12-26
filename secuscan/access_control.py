@@ -153,7 +153,7 @@ def _function_access_findings(
         arg.arg for arg in (
             list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs)
         )
-        if arg.arg.lower().endswith(_ID_SUFFIXES)
+        if arg.arg.lower() in {"id", "pk"} or arg.arg.lower().endswith(_ID_SUFFIXES)
     }
     object_names: dict[str, ast.Call] = {}
     findings = []
