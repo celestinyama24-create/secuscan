@@ -50,6 +50,10 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 
 Les diagnostics `PARSE-001` et `SCAN-IO-001` sont informatifs : ils signalent respectivement un fichier Python impossible à analyser (syntaxe/encodage) et un fichier inaccessible. Ils ne représentent pas une vulnérabilité confirmée, mais indiquent qu'une partie du code n'a pas été couverte.
 
+## Compatibilité et distribution
+
+La version courante prend en charge Python **3.10 à 3.14**. Python 3.9 n'est plus inclus dans la matrice de prise en charge. Les distributions source et wheel sont construites et validées dans la CI sur chaque version annoncée. Le paquet conserve sa licence propriétaire, déclarée avec l'identifiant SPDX `LicenseRef-Proprietary` et le fichier `LICENSE`.
+
 ## Installation
 
 Installation de base :
