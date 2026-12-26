@@ -508,6 +508,16 @@ class _Visitor(ast.NodeVisitor):
         ):
             name = target.slice.value
         if (
+            name == "SESSION_COOKIE_HTTPONLY"
+            and isinstance(value, ast.Constant)
+            and value.value is False
+        ):
+            self._flag(
+                node, "COOKIE-004", SEV_MEDIUM,
+                "Le cookie de session Django est explicitement configuré sans l'attribut HttpOnly.",
+                "Activer SESSION_COOKIE_HTTPONLY en production pour empêcher l'accès direct au cookie de session depuis JavaScript.",
+            )
+        if (
             name in {"SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE"}
             and isinstance(value, ast.Constant)
             and value.value is False
