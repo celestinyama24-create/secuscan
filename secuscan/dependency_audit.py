@@ -36,6 +36,19 @@ def _inside_excluded_directory(path: Path) -> bool:
     return any(part.lower() in _EXCLUDED for part in path.parts)
 
 
+def _is_safe_dependency_file(path: Path, root: Path) -> bool:
+    """Accept only regular dependency files located inside the requested scan root."""
+    if path.is_symlink():
+        return False
+    try:
+        resolved_path = path.resolve(strict=True)
+        resolved_root = root.resolve(strict=True)
+        resolved_path.relative_to(resolved_root)
+    except (OSError, ValueError):
+        return False
+    return resolved_path.is_file()
+
+
 def find_requirement_files(root: Path) -> List[Path]:
     """Trouve les fichiers requirements*.txt sans parcourir les environnements virtuels."""
     root = Path(root)
@@ -45,7 +58,10 @@ def find_requirement_files(root: Path) -> List[Path]:
         candidates = sorted(root.rglob("requirements*.txt"))
     else:
         candidates = []
-    return [path for path in candidates if not _inside_excluded_directory(path)]
+    return [
+        path for path in candidates
+        if not _inside_excluded_directory(path) and _is_safe_dependency_file(path, root if root.is_dir() else root.parent)
+    ]
 
 
 def find_locked_project_dirs(root: Path) -> List[Path]:
@@ -64,7 +80,7 @@ def find_locked_project_dirs(root: Path) -> List[Path]:
     projects = set()
     for pattern in ("pylock.toml", "pylock.*.toml"):
         for lockfile in search_root.rglob(pattern):
-            if not _inside_excluded_directory(lockfile):
+            if not _inside_excluded_directory(lockfile) and _is_safe_dependency_file(lockfile, search_root):
                 projects.add(lockfile.parent)
     return sorted(projects)
 
