@@ -2384,7 +2384,7 @@ def test_does_not_assume_generic_starlette_response_is_html(tmp_path):
 
 
 @pytest.mark.parametrize("source", [
-    "import random\nsession_token = random.token_urlsafe(32)\n",
+    "import random\nsession_token = random.random()\n",
     "import random\ncsrf_secret = random.getrandbits(256)\n",
     "from random import randint as make_id\napi_key = make_id(100000, 999999)\n",
     "import random as rng\npassword_reset_token = rng.choice('abcdef0123456789')\n",
