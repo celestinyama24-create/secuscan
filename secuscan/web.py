@@ -5,6 +5,7 @@ import csv
 from io import StringIO
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
 
 from flask import Flask, Response, abort, render_template_string, request, url_for
 
@@ -321,9 +322,23 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
     @app.before_request
     def validate_host_header() -> None:
         """Reject unexpected Host values to prevent DNS-rebinding access."""
-        host = request.host.lower().rstrip(".")
-        hostname = host.rsplit(":", 1)[0] if ":" in host else host
-        if hostname not in {"127.0.0.1", "localhost"}:
+        # Parse the complete authority instead of splitting on the last colon.
+        # Accessing .port also rejects non-numeric and out-of-range ports.
+        try:
+            parsed_host = urlsplit("//" + request.host)
+            hostname = parsed_host.hostname
+            parsed_host.port
+        except ValueError:
+            abort(400)
+        if (
+            hostname not in {"127.0.0.1", "localhost"}
+            or parsed_host.username is not None
+            or parsed_host.password is not None
+            or parsed_host.path
+            or parsed_host.query
+            or parsed_host.fragment
+            or parsed_host.netloc.endswith(":")
+        ):
             abort(400)
 
     @app.after_request
