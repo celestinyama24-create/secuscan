@@ -66,7 +66,15 @@ def _is_owner_scoped(call: ast.Call) -> bool:
 def _lookup_call(node: ast.Call) -> bool:
     if isinstance(node.func, ast.Name):
         return node.func.id == "get_object_or_404"
-    return isinstance(node.func, ast.Attribute) and node.func.attr in _LOOKUP_METHODS
+    if not isinstance(node.func, ast.Attribute) or node.func.attr not in _LOOKUP_METHODS:
+        return False
+    # Do not confuse request.args.get()/dict.get() with an ORM lookup.
+    # Limit the first version to expressions visibly rooted in a common
+    # Django/SQLAlchemy manager or query object.
+    return any(
+        isinstance(item, ast.Attribute) and item.attr in {"query", "objects"}
+        for item in ast.walk(node.func.value)
+    )
 
 
 def _function_has_unsupported_control_flow(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
