@@ -203,3 +203,11 @@ def test_load_history_rejects_zero_line_numbers(tmp_path):
 
     with pytest.raises(ValueError, match="rapport SecuScan valide"):
         load_history("zero-line", tmp_path)
+
+def test_load_history_rejects_non_string_severity_without_crashing(tmp_path):
+    report = sample_report()
+    report["findings"][0]["severity"] = ["critique"]
+    (tmp_path / "bad-severity.json").write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="rapport SecuScan valide"):
+        load_history("bad-severity", tmp_path)
