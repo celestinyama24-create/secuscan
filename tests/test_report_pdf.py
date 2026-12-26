@@ -75,3 +75,34 @@ def test_export_pdf_includes_client_and_engagement_metadata(tmp_path, monkeypatc
     assert "ACME Client" in captured_text
     assert "Engagement reference" in captured_text
     assert "AUD-2026-014" in captured_text
+
+
+def test_export_pdf_splits_very_long_finding_across_pages(tmp_path):
+    import re
+
+    report = {
+        "language": "en",
+        "tool": "secuscan",
+        "target": "large-report",
+        "summary": {
+            "total_findings": 1,
+            "by_severity": {
+                "critique": 1, "haute": 0, "moyenne": 0, "faible": 0, "info": 0
+            },
+            "risk_level": "critique",
+        },
+        "findings": [{
+            "file": "app.py",
+            "line": 42,
+            "rule": "SQLI-001",
+            "severity": "critique",
+            "message": "Long diagnostic. " * 1800,
+            "fix": "Use a parameterized query. " * 300,
+        }],
+    }
+
+    output = export_pdf(report, str(tmp_path / "long-report.pdf"))
+    pdf_bytes = output.read_bytes()
+
+    assert pdf_bytes.startswith(b"%PDF")
+    assert len(re.findall(rb"/Type\\s*/Page\\b", pdf_bytes)) >= 2
