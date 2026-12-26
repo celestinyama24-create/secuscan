@@ -317,8 +317,8 @@ def test_does_not_flag_unrelated_md5_function(tmp_path):
 def test_detects_jwt_decode_with_signature_verification_disabled(tmp_path):
     f = _scan(
         tmp_path,
-        "import jwt\\n"
-        "claims = jwt.decode(token, options={\"verify_signature\": False})\\n",
+        "import jwt\n"
+        "claims = jwt.decode(token, options={\"verify_signature\": False})\n",
     )
     assert "JWT-001" in f
 
@@ -326,8 +326,8 @@ def test_detects_jwt_decode_with_signature_verification_disabled(tmp_path):
 def test_detects_jwt_decode_verify_false_through_import_alias(tmp_path):
     f = _scan(
         tmp_path,
-        "from jwt import decode as read_token\\n"
-        "claims = read_token(token, key, verify=False)\\n",
+        "from jwt import decode as read_token\n"
+        "claims = read_token(token, key, verify=False)\n",
     )
     assert "JWT-001" in f
 
@@ -335,8 +335,8 @@ def test_detects_jwt_decode_verify_false_through_import_alias(tmp_path):
 def test_does_not_flag_jwt_decode_with_signature_verification_enabled(tmp_path):
     f = _scan(
         tmp_path,
-        "import jwt\\n"
-        "claims = jwt.decode(token, key, algorithms=[\"HS256\"], options={\"verify_signature\": True})\\n",
+        "import jwt\n"
+        "claims = jwt.decode(token, key, algorithms=[\"HS256\"], options={\"verify_signature\": True})\n",
     )
     assert "JWT-001" not in f
 
@@ -344,8 +344,8 @@ def test_does_not_flag_jwt_decode_with_signature_verification_enabled(tmp_path):
 def test_detects_jwt_encode_with_none_algorithm(tmp_path):
     f = _scan(
         tmp_path,
-        "import jwt\\n"
-        "token = jwt.encode(claims, key, algorithm=\"none\")\\n",
+        "import jwt\n"
+        "token = jwt.encode(claims, key, algorithm=\"none\")\n",
     )
     assert "JWT-002" in f
 
@@ -353,8 +353,8 @@ def test_detects_jwt_encode_with_none_algorithm(tmp_path):
 def test_detects_jwt_decode_allowing_none_algorithm_through_module_alias(tmp_path):
     f = _scan(
         tmp_path,
-        "import jwt as tokens\\n"
-        "claims = tokens.decode(token, key, algorithms=[\"HS256\", \"none\"])\\n",
+        "import jwt as tokens\n"
+        "claims = tokens.decode(token, key, algorithms=[\"HS256\", \"none\"])\n",
     )
     assert "JWT-002" in f
 
@@ -362,8 +362,8 @@ def test_detects_jwt_decode_allowing_none_algorithm_through_module_alias(tmp_pat
 def test_does_not_flag_jwt_encode_with_signed_algorithm(tmp_path):
     f = _scan(
         tmp_path,
-        "import jwt\\n"
-        "token = jwt.encode(claims, key, algorithm=\"HS256\")\\n",
+        "import jwt\n"
+        "token = jwt.encode(claims, key, algorithm=\"HS256\")\n",
     )
     assert "JWT-002" not in f
 
