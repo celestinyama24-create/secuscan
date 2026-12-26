@@ -21,7 +21,18 @@ def sample_report(target="demo"):
             "by_severity": {"critique": 1, "haute": 1},
             "risk_level": "critique",
         },
-        "findings": [],
+        "findings": [
+            {
+                "file": "app.py", "line": 3, "rule": "SQLI-001",
+                "severity": "critique", "message": "SQL injection",
+                "fix": "Use parameterized queries.",
+            },
+            {
+                "file": "views.py", "line": 8, "rule": "XSS-001",
+                "severity": "haute", "message": "Unsafe HTML",
+                "fix": "Escape untrusted output.",
+            },
+        ],
     }
 
 
@@ -140,6 +151,10 @@ def test_load_history_rejects_malformed_finding_fields(tmp_path, finding):
 
 def test_load_history_accepts_complete_finding_fields(tmp_path):
     report = sample_report()
+    report["summary"]["total_findings"] = 1
+    report["summary"]["by_severity"] = {
+        "critique": 1, "haute": 0, "moyenne": 0, "faible": 0, "info": 0,
+    }
     report["findings"] = [{
         "file": "app.py",
         "line": 12,
@@ -151,3 +166,40 @@ def test_load_history_accepts_complete_finding_fields(tmp_path):
     scan_id = save_report(report, tmp_path)
 
     assert load_history(scan_id, tmp_path)["findings"][0]["rule"] == "SQLI-001"
+
+
+
+def test_load_history_rejects_summary_total_that_does_not_match_findings(tmp_path):
+    report = sample_report()
+    report["summary"]["total_findings"] = 1
+    (tmp_path / "inconsistent-total.json").write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="rapport SecuScan valide"):
+        load_history("inconsistent-total", tmp_path)
+
+
+def test_load_history_rejects_severity_counts_that_do_not_match_findings(tmp_path):
+    report = sample_report()
+    report["summary"]["by_severity"]["critique"] = 0
+    (tmp_path / "inconsistent-severity.json").write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="rapport SecuScan valide"):
+        load_history("inconsistent-severity", tmp_path)
+
+
+def test_load_history_rejects_risk_level_that_does_not_match_findings(tmp_path):
+    report = sample_report()
+    report["summary"]["risk_level"] = "haute"
+    (tmp_path / "inconsistent-risk.json").write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="rapport SecuScan valide"):
+        load_history("inconsistent-risk", tmp_path)
+
+
+def test_load_history_rejects_zero_line_numbers(tmp_path):
+    report = sample_report()
+    report["findings"][0]["line"] = 0
+    (tmp_path / "zero-line.json").write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="rapport SecuScan valide"):
+        load_history("zero-line", tmp_path)
