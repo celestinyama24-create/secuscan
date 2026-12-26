@@ -90,28 +90,28 @@ def test_open_redirect_finding_explains_scheme_validation(tmp_path):
 
 def test_detects_open_redirect_through_fastapi_redirect_response(tmp_path):
     source = (
-        "from fastapi import Request\\n"
-        "from fastapi.responses import RedirectResponse\\n"
-        "async def login(request: Request):\\n"
-        "    return RedirectResponse(request.query_params.get('next'))\\n"
+        "from fastapi import Request\n"
+        "from fastapi.responses import RedirectResponse\n"
+        "async def login(request: Request):\n"
+        "    return RedirectResponse(request.query_params.get('next'))\n"
     )
     assert "REDIR-001" in _rules(tmp_path, source)
 
 
 def test_detects_open_redirect_through_aliased_starlette_response(tmp_path):
     source = (
-        "from starlette.responses import RedirectResponse as Redirect\\n"
-        "from fastapi import Request\\n"
-        "async def login(request: Request):\\n"
-        "    target = request.query_params.get('next')\\n"
-        "    return Redirect(target)\\n"
+        "from starlette.responses import RedirectResponse as Redirect\n"
+        "from fastapi import Request\n"
+        "async def login(request: Request):\n"
+        "    target = request.query_params.get('next')\n"
+        "    return Redirect(target)\n"
     )
     assert "REDIR-001" in _rules(tmp_path, source)
 
 
 def test_does_not_flag_constant_fastapi_redirect_response(tmp_path):
     source = (
-        "from fastapi.responses import RedirectResponse\\n"
-        "RedirectResponse('/dashboard')\\n"
+        "from fastapi.responses import RedirectResponse\n"
+        "RedirectResponse('/dashboard')\n"
     )
     assert "REDIR-001" not in _rules(tmp_path, source)
