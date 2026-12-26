@@ -7,11 +7,40 @@ identiques dans le même fichier restent deux occurrences distinctes.
 from __future__ import annotations
 
 import json
+import os
+import stat
 from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable, List, Mapping, Tuple, Union
 
 FindingKey = Tuple[str, str, str]
+
+
+def _read_baseline_text(path: Path) -> str:
+    """Read a regular baseline file without following symbolic links."""
+    path = Path(path)
+    if path.is_symlink():
+        raise ValueError("Un fichier de baseline ne peut pas être un lien symbolique.")
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        descriptor = os.open(str(path), flags)
+    except OSError as exc:
+        if path.is_symlink():
+            raise ValueError(
+                "Un fichier de baseline ne peut pas être un lien symbolique."
+            ) from exc
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ValueError("Un fichier de baseline doit être un fichier ordinaire.")
+        with os.fdopen(descriptor, "r", encoding="utf-8") as stream:
+            descriptor = -1
+            return stream.read()
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
 
 
 def finding_key(finding: Any) -> FindingKey:
@@ -42,7 +71,7 @@ def _validated_finding_key(finding: Any) -> FindingKey:
 
 def load_baseline(path: str | Path) -> Counter:
     """Load a SecuScan JSON report and preserve duplicate finding occurrences."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(_read_baseline_text(Path(path)))
     if (
         not isinstance(data, dict)
         or data.get("tool") != "secuscan"
