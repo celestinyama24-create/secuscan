@@ -182,8 +182,13 @@ def _function_access_findings(
         return []
 
     # Any use in a returned expression or object mutation is a relevant sink.
+    guards = [
+        item for item in ast.walk(node)
+        if isinstance(item, ast.If) and _is_dominating_authorization_guard(item)
+    ]
     for object_name, lookup in object_names.items():
         exposed = False
+        sink_line = None
         for statement in node.body:
             for item in ast.walk(statement):
                 if isinstance(item, ast.Return) and item.value is not None and any(
@@ -191,9 +196,11 @@ def _function_access_findings(
                     for child in ast.walk(item.value)
                 ):
                     exposed = True
+                    sink_line = min(sink_line or item.lineno, item.lineno)
                 elif isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute):
                     if item.func.attr in _MUTATION_METHODS and isinstance(item.func.value, ast.Name) and item.func.value.id == object_name:
                         exposed = True
+                        sink_line = min(sink_line or item.lineno, item.lineno)
                 elif isinstance(item, ast.Assign):
                     if any(
                         isinstance(target, ast.Attribute)
@@ -202,6 +209,7 @@ def _function_access_findings(
                         for target in item.targets
                     ):
                         exposed = True
+                        sink_line = min(sink_line or item.lineno, item.lineno)
                 elif isinstance(item, ast.AnnAssign):
                     if (
                         isinstance(item.target, ast.Attribute)
@@ -209,7 +217,11 @@ def _function_access_findings(
                         and item.target.value.id == object_name
                     ):
                         exposed = True
-        if exposed:
+                        sink_line = min(sink_line or item.lineno, item.lineno)
+        protected = sink_line is not None and any(
+            lookup.lineno < guard.lineno < sink_line for guard in guards
+        )
+        if exposed and not protected:
             findings.append((
                 getattr(lookup, "lineno", getattr(node, "lineno", 0)),
                 "IDOR-001",
