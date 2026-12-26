@@ -16,6 +16,7 @@ keywords = ["securite", "sast", "django", "flask", "owasp"]
 security = ["pip-audit>=2.9.0"]
 pdf = ["reportlab>=4.0,<5"]
 web = ["flask>=3.0"]
+test = ["jsonschema>=4.20,<5", "pytest>=8,<9"]
 
 [project.scripts]
 secuscan = "secuscan.cli:main"
