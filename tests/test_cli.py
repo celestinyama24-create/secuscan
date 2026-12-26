@@ -149,7 +149,7 @@ def test_cli_warns_when_no_dependency_files_exist(tmp_path, capsys):
     source = tmp_path / "clean.py"
     source.write_text("print('safe')\\n", encoding="utf-8")
 
-    assert main([str(source), "--dependencies", "--json", "--no-history", "--language", "en"]) == 0
+    assert main([str(source), "--dependencies", "--json", "--no-history", "--language", "en"]) == 2
     captured = capsys.readouterr()
     report = json.loads(captured.out)
     warning = captured.err
