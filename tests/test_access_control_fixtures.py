@@ -147,10 +147,10 @@ def test_guarded_flask_and_django_fixtures_are_not_reported_as_idor():
 def test_flask_sqlalchemy_get_or_404_with_route_id_is_reported(tmp_path):
     source = tmp_path / "app.py"
     source.write_text(
-        "@bp.route('/documents/<document_id>')\\n"
-        "def read_document(document_id):\\n"
-        "    document = db.get_or_404(Document, document_id)\\n"
-        "    return jsonify({'id': document.id, 'title': document.title})\\n",
+        "@bp.route('/documents/<document_id>')\n"
+        "def read_document(document_id):\n"
+        "    document = db.get_or_404(Document, document_id)\n"
+        "    return jsonify({'id': document.id, 'title': document.title})\n",
         encoding="utf-8",
     )
     result = scan_directory(source)
@@ -160,12 +160,12 @@ def test_flask_sqlalchemy_get_or_404_with_route_id_is_reported(tmp_path):
 def test_flask_sqlalchemy_first_or_404_with_route_id_is_reported(tmp_path):
     source = tmp_path / "app.py"
     source.write_text(
-        "@bp.route('/documents/<document_id>')\\n"
-        "def read_document(document_id):\\n"
-        "    document = db.first_or_404(\\n"
-        "        sa.select(Document).where(Document.id == document_id)\\n"
-        "    )\\n"
-        "    return jsonify({'id': document.id})\\n",
+        "@bp.route('/documents/<document_id>')\n"
+        "def read_document(document_id):\n"
+        "    document = db.first_or_404(\n"
+        "        sa.select(Document).where(Document.id == document_id)\n"
+        "    )\n"
+        "    return jsonify({'id': document.id})\n",
         encoding="utf-8",
     )
     result = scan_directory(source)
@@ -177,12 +177,12 @@ def test_flask_sqlalchemy_username_lookup_is_not_assumed_to_be_idor(tmp_path):
     # The narrow rule tracks explicit object-ID parameter names only.
     source = tmp_path / "app.py"
     source.write_text(
-        "@bp.route('/user/<username>')\\n"
-        "def public_profile(username):\\n"
-        "    user = db.first_or_404(\\n"
-        "        sa.select(User).where(User.username == username)\\n"
-        "    )\\n"
-        "    return render_template('profile.html', user=user)\\n",
+        "@bp.route('/user/<username>')\n"
+        "def public_profile(username):\n"
+        "    user = db.first_or_404(\n"
+        "        sa.select(User).where(User.username == username)\n"
+        "    )\n"
+        "    return render_template('profile.html', user=user)\n",
         encoding="utf-8",
     )
     result = scan_directory(source)
