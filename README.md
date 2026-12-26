@@ -44,6 +44,7 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 | `JWT-001` | Critique | Décodage JWT avec vérification de signature désactivée |
 | `JWT-002` | Haute | Utilisation de l'algorithme JWT non signé `none` |
 | `CFG-001` | Moyenne | Paramètre `DEBUG=True` ou mode debug explicitement activé (à confirmer selon la configuration de production) |
+| `CFG-003` | Moyenne | Politiques Django de référent et d'isolation inter-origines explicitement affaiblies |
 | `EVAL-001/002` | Haute | `eval()` / `exec()` |
 | `DEP-001` | Haute | Dépendance Python avec vulnérabilité connue (via pip-audit) |
 
@@ -100,6 +101,8 @@ clé d'API, identifiant de session, nonce ou valeur CSRF). Le module `random` n'
 pas conçu pour générer des secrets imprévisibles. Utilisez le module `secrets`
 (`token_urlsafe`, `token_bytes`, `randbelow`) ou `os.urandom()`.
 Les usages ordinaires de `random` ne sont pas signalés.
+
+La règle `CFG-003` signale `SECURE_REFERRER_POLICY="unsafe-url"`, qui peut divulguer l'URL complète lors d'une navigation vers un autre site, ainsi que `SECURE_CROSS_ORIGIN_OPENER_POLICY="unsafe-none"`, qui désactive l'isolation des contextes de navigation. Choisir une politique adaptée aux besoins de compatibilité, sans affaiblir inutilement les protections du navigateur.
 
 ### Cookies de session et CSRF Django
 
