@@ -215,3 +215,38 @@ def test_dependency_discovery_skips_generated_and_tool_cache_directories(tmp_pat
 
     assert find_requirement_files(tmp_path) == []
     assert find_locked_project_dirs(tmp_path) == []
+
+
+
+def test_dependency_discovery_rejects_symlinks_to_external_manifests(tmp_path):
+    project = tmp_path / "project"
+    external = tmp_path / "external"
+    project.mkdir()
+    external.mkdir()
+
+    external_requirements = external / "requirements-external.txt"
+    external_requirements.write_text("sensitive-package==9.9\\n", encoding="utf-8")
+    external_lock = external / "pylock.toml"
+    external_lock.write_text("", encoding="utf-8")
+
+    try:
+        (project / "requirements-link.txt").symlink_to(external_requirements)
+        (project / "pylock.toml").symlink_to(external_lock)
+        (project / "linked-directory").symlink_to(external, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not supported in this environment")
+
+    assert find_requirement_files(project) == []
+    assert find_locked_project_dirs(project) == []
+
+
+def test_dependency_discovery_keeps_regular_files_inside_project(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("flask==3.0.0\\n", encoding="utf-8")
+    lock_project = tmp_path / "locked"
+    lock_project.mkdir()
+    lockfile = lock_project / "pylock.toml"
+    lockfile.write_text("", encoding="utf-8")
+
+    assert find_requirement_files(tmp_path) == [requirements]
+    assert find_locked_project_dirs(tmp_path) == [lock_project]
