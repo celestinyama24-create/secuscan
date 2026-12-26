@@ -38,6 +38,7 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 | `UPLOAD-003` | Info | Absence de limite Flask `MAX_CONTENT_LENGTH` repérée dans le code analysé malgré un téléversement |
 | `TLS-001` | Haute | Vérification TLS désactivée (`verify=False`) |
 | `TLS-002` | Haute | Création d'un contexte SSL avec `ssl._create_unverified_context()` sans validation des certificats |
+| `TLS-003` | Haute | Utilisation explicite de protocoles SSL/TLS obsolètes (`SSLv2`, `SSLv3`, TLS 1.0 ou TLS 1.1) |
 | `CFG-001` | Moyenne | Paramètre `DEBUG=True` ou mode debug explicitement activé (à confirmer selon la configuration de production) |
 | `EVAL-001/002` | Haute | `eval()` / `exec()` |
 | `DEP-001` | Haute | Dépendance Python avec vulnérabilité connue (via pip-audit) |
