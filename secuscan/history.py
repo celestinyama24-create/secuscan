@@ -90,7 +90,8 @@ def _validate_report(report: Any, scan_id: str) -> Dict[str, Any]:
             or finding["line"] < 1
             or not isinstance(finding.get("rule"), str)
             or not finding["rule"]
-            or finding.get("severity") not in actual_counts
+            or not isinstance(finding.get("severity"), str)
+            or finding["severity"] not in actual_counts
             or not isinstance(finding.get("message"), str)
             or not isinstance(finding.get("fix"), str)
         ):
