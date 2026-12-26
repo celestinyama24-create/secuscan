@@ -125,6 +125,7 @@ class _Visitor(ast.NodeVisitor):
         self.http_client_types: dict[str, str] = {}
         self.http_client_attrs: dict[str, str] = {}
         self.class_http_client_attrs: dict[str, dict[str, str]] = {}
+        self._security_sensitive_assignment = False
 
     def visit_Module(self, node: ast.Module) -> None:  # noqa: N802
         """Prépare les imports et les résumés locaux avant l'analyse du module."""
@@ -484,6 +485,17 @@ class _Visitor(ast.NodeVisitor):
                 self._check_debug_assignment(key, value, node)
         self.generic_visit(node)
 
+    @staticmethod
+    def _security_sensitive_target(target: ast.AST) -> bool:
+        name = target.id if isinstance(target, ast.Name) else (
+            target.attr if isinstance(target, ast.Attribute) else ""
+        )
+        return bool(re.search(
+            r"(?:secret|token|password|passwd|session|csrf|api[_-]?key|private[_-]?key|signing[_-]?key|nonce)",
+            name,
+            re.IGNORECASE,
+        ))
+
     def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
         value_container_items = self._container_sql_items(node.value)
         kind = None if isinstance(node.value, (ast.Dict, ast.List, ast.Tuple)) or value_container_items else self._dynamic_sql_kind(node.value)
@@ -625,9 +637,16 @@ class _Visitor(ast.NodeVisitor):
                         sql_attrs.pop(target.attr, None)
             self._check_secret_assignment(target, node.value, node)
             self._check_debug_assignment(target, node.value, node)
+        previous_sensitive = self._security_sensitive_assignment
+        self._security_sensitive_assignment = any(
+            self._security_sensitive_target(target) for target in node.targets
+        )
         self.generic_visit(node)
+        self._security_sensitive_assignment = previous_sensitive
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:  # noqa: N802
+        previous_sensitive = self._security_sensitive_assignment
+        self._security_sensitive_assignment = self._security_sensitive_target(node.target)
         # Couvre les déclarations annotées pour les mêmes flux que les affectations simples.
         if node.value is not None:
             if isinstance(node.target, ast.Name):
@@ -1617,6 +1636,19 @@ class _Visitor(ast.NodeVisitor):
         func = node.func
         module, method = self._call_target(func)
         self._analyze_instance_method(node)
+
+        # Python's pseudo-random generator is predictable and must not create
+        # authentication credentials, session identifiers or security nonces.
+        if (
+            self._security_sensitive_assignment
+            and module == "random"
+            and method in {"random", "randint", "randrange", "choice", "choices", "getrandbits", "uniform"}
+        ):
+            self._flag(
+                node, "CRYPTO-002", SEV_HIGH,
+                f"random.{method}() est utilisé pour produire une valeur liée à la sécurité ; le générateur n'est pas cryptographiquement sûr.",
+                "Utiliser secrets.token_urlsafe(), secrets.token_bytes(), secrets.randbelow() ou os.urandom() selon le besoin.",
+            )
 
         # MD5 and SHA-1 are unsuitable for security-sensitive hashing.
         # hashlib exposes usedforsecurity=False for legitimate compatibility uses.
