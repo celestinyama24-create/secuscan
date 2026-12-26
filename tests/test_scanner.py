@@ -2381,3 +2381,24 @@ def test_does_not_assume_generic_starlette_response_is_html(tmp_path):
         "    return Response(request.query_params.get('name'))\n",
     )
     assert "XSS-003" not in findings
+
+
+@pytest.mark.parametrize("source", [
+    "import random\nsession_token = random.token_urlsafe(32)\n",
+    "import random\ncsrf_secret = random.getrandbits(256)\n",
+    "from random import randint as make_id\napi_key = make_id(100000, 999999)\n",
+    "import random as rng\npassword_reset_token = rng.choice('abcdef0123456789')\n",
+])
+def test_detects_noncryptographic_random_for_security_values(tmp_path, source):
+    findings = _scan(tmp_path, source)
+    assert "CRYPTO-002" in findings
+
+
+@pytest.mark.parametrize("source", [
+    "import random\nvalue = random.randint(1, 10)\n",
+    "import secrets\nsession_token = secrets.token_urlsafe(32)\n",
+    "import random\nrandom_value = random.random()\n",
+])
+def test_does_not_flag_nonsecurity_random_values(tmp_path, source):
+    findings = _scan(tmp_path, source)
+    assert "CRYPTO-002" not in findings
