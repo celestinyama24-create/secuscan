@@ -274,7 +274,7 @@ def _main(argv: Optional[List[str]] = None) -> int:
         finding.severity in SEVERITY_ORDER[:threshold + 1]
         for finding in result.findings
     )
-    return EXIT_FINDINGS if should_fail else EXIT_CLEAN
+    # A requested dependency audit that did not run must never produce a clean exit.\n    if dependency_audit_incomplete:\n        return EXIT_ERROR\n    return EXIT_FINDINGS if should_fail else EXIT_CLEAN
 
 
 def main(argv: Optional[List[str]] = None) -> int:
