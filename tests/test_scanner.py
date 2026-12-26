@@ -2404,3 +2404,34 @@ def test_detects_noncryptographic_random_for_security_values(tmp_path, source):
 def test_does_not_flag_nonsecurity_random_values(tmp_path, source):
     findings = _scan(tmp_path, source)
     assert "CRYPTO-002" not in findings
+
+
+
+def test_scanner_accepts_utf8_bom_and_detects_os_system(tmp_path):
+    source = b"import os\\nos.system(input())\\n"
+    (tmp_path / "bom.py").write_bytes(b"\\xef\\xbb\\xbf" + source)
+
+    result = scan_directory(tmp_path)
+
+    assert any(f.rule == "CMD-001" and f.file.endswith("bom.py") for f in result.findings)
+    assert not any(f.rule == "PARSE-001" and f.file.endswith("bom.py") for f in result.findings)
+
+
+def test_recursion_error_in_one_file_does_not_abort_directory_scan(tmp_path, monkeypatch):
+    import secuscan.scanner as scanner_module
+
+    (tmp_path / "pathological.py").write_text("value = 1\\n", encoding="utf-8")
+    (tmp_path / "secrets.py").write_text('SECRET_KEY = "hardcoded-test-secret"\\n', encoding="utf-8")
+    original_visit = scanner_module._Visitor.visit
+
+    def visit_with_pathological_failure(visitor, node):
+        if visitor.filename.endswith("pathological.py"):
+            raise RecursionError("synthetic deeply nested AST")
+        return original_visit(visitor, node)
+
+    monkeypatch.setattr(scanner_module._Visitor, "visit", visit_with_pathological_failure)
+
+    result = scan_directory(tmp_path)
+
+    assert any(f.rule == "PARSE-001" and f.file.endswith("pathological.py") for f in result.findings)
+    assert any(f.rule == "SEC-001" and f.file.endswith("secrets.py") for f in result.findings)
