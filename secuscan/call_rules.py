@@ -9,6 +9,50 @@ from .rule_constants import SECRET_NAMES, SEV_CRITICAL, SEV_HIGH, SEV_MEDIUM, SQ
 
 
 class _CallRulesMixin:
+    def _is_gravatar_hash_compatibility_use(self, node: ast.Call) -> bool:
+        """Recognize an MD5 digest used specifically as a Gravatar image identifier."""
+        function = getattr(self, "_active_function", None)
+        if function is None:
+            return False
+
+        digest_names: set[str] = set()
+        for statement in function.body:
+            value = (
+                statement.value
+                if isinstance(statement, (ast.Assign, ast.AnnAssign))
+                else None
+            )
+            if value is None or not any(item is node for item in ast.walk(value)):
+                continue
+            targets = (
+                statement.targets if isinstance(statement, ast.Assign)
+                else [statement.target]
+            )
+            digest_names.update(
+                target.id for target in targets if isinstance(target, ast.Name)
+            )
+
+        if not digest_names:
+            return False
+
+        for item in ast.walk(function):
+            if not isinstance(item, ast.JoinedStr):
+                continue
+            literal = "".join(
+                value.value for value in item.values
+                if isinstance(value, ast.Constant) and isinstance(value.value, str)
+            )
+            if "gravatar.com/avatar/" not in literal:
+                continue
+            if any(
+                isinstance(value, ast.FormattedValue)
+                and isinstance(value.value, ast.Name)
+                and value.value.id in digest_names
+                for value in item.values
+            ):
+                return True
+        return False
+
     def _check_call_crypto_archive(self, node: ast.Call, func: ast.AST, module: str | None, method: str | None) -> None:
         # Python's pseudo-random generator is predictable and must not create
         # authentication credentials, session identifiers or security nonces.
@@ -34,7 +78,7 @@ class _CallRulesMixin:
                 isinstance(used_for_security, ast.Constant)
                 and used_for_security.value is False
             )
-            if not explicitly_non_security:
+            if not explicitly_non_security and not self._is_gravatar_hash_compatibility_use(node):
                 self._flag(
                     node, "CRYPTO-001", SEV_MEDIUM,
                     f"Utilisation de hashlib.{method} : cet algorithme n'est pas adapté à un usage cryptographique de sécurité.",
