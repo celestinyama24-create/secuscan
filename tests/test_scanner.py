@@ -2105,3 +2105,58 @@ def test_does_not_flag_standard_json_decode(tmp_path):
         "import json\nvalue = json.loads(untrusted_payload)\n",
     )
     assert "DESER-002" not in findings
+
+
+def test_detects_reflected_xss_in_starlette_response_with_html_media_type(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from starlette.responses import Response\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return Response('<h1>' + request.query_params.get('name') + '</h1>', media_type='text/html')\n",
+    )
+    assert "XSS-003" in findings
+
+
+def test_detects_reflected_xss_in_aliased_fastapi_response_with_html_media_type(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from fastapi.responses import Response as WebResponse\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return WebResponse(request.query_params.get('name'), media_type='text/html; charset=utf-8')\n",
+    )
+    assert "XSS-003" in findings
+
+
+def test_does_not_flag_starlette_response_with_plain_text_media_type(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from starlette.responses import Response\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return Response(request.query_params.get('name'), media_type='text/plain')\n",
+    )
+    assert "XSS-003" not in findings
+
+
+def test_does_not_flag_starlette_response_with_json_media_type(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from starlette.responses import Response\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return Response(request.query_params.get('name'), media_type='application/json')\n",
+    )
+    assert "XSS-003" not in findings
+
+
+def test_does_not_assume_generic_starlette_response_is_html(tmp_path):
+    findings = _scan(
+        tmp_path,
+        "from starlette.responses import Response\n"
+        "from fastapi import Request\n"
+        "async def view(request: Request):\n"
+        "    return Response(request.query_params.get('name'))\n",
+    )
+    assert "XSS-003" not in findings

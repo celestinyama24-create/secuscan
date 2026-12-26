@@ -1935,6 +1935,17 @@ class _Visitor(ast.NodeVisitor):
             (module == "django.http" and method == "HttpResponse")
             or (module == "flask" and method in {"Response", "make_response"})
             or (module in {"starlette.responses", "fastapi.responses"} and method == "HTMLResponse")
+            or (
+                module in {"starlette.responses", "fastapi.responses"}
+                and method == "Response"
+                and any(
+                    keyword.arg == "media_type"
+                    and isinstance(keyword.value, ast.Constant)
+                    and isinstance(keyword.value.value, str)
+                    and keyword.value.value.lower().startswith("text/html")
+                    for keyword in node.keywords
+                )
+            )
         )
         if response_sink:
             response_body = node.args[0] if node.args else None
@@ -1943,7 +1954,7 @@ class _Visitor(ast.NodeVisitor):
                     response_body = keyword.value
                     break
             response_type = next(
-                (keyword.value for keyword in node.keywords if keyword.arg in {"content_type", "mimetype"}),
+                (keyword.value for keyword in node.keywords if keyword.arg in {"content_type", "mimetype", "media_type"}),
                 None,
             )
             explicit_non_html = (
