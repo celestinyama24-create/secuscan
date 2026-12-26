@@ -33,10 +33,13 @@ def build_sarif(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "shortDescription": {"text": finding.get("message", "")},
             }
 
+    rule_indexes = {rule_id: index for index, rule_id in enumerate(rules)}
     results = []
     for finding in findings:
+        rule_id = finding.get("rule", "UNKNOWN")
         results.append({
-            "ruleId": finding.get("rule", "UNKNOWN"),
+            "ruleId": rule_id,
+            "ruleIndex": rule_indexes[rule_id],
             "level": SEVERITY_TO_LEVEL.get(finding.get("severity", ""), "note"),
             "message": {
                 "text": f"{finding.get('message', '')} Correctif : {finding.get('fix', '')}",

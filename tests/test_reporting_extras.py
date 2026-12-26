@@ -143,3 +143,19 @@ def test_baseline_rejects_malformed_findings_entries(tmp_path: Path):
     import pytest
     with pytest.raises(ValueError, match="rapport JSON SecuScan"):
         load_baseline(baseline_file)
+
+def test_sarif_rule_indexes_match_deduplicated_driver_rules():
+    result = _result_two_findings()
+    result.add(
+        "app/other.py", 44, "SQLI-002", SEV_CRITICAL,
+        "Une deuxième requête SQL présente le même type de risque.",
+        "Utiliser des requêtes paramétrées.",
+    )
+    sarif = build_sarif(build_report(result, target="app"))
+    run = sarif["runs"][0]
+    rules = run["tool"]["driver"]["rules"]
+    results = run["results"]
+
+    assert [rule["id"] for rule in rules] == ["SQLI-002", "TLS-001"]
+    assert [item["ruleIndex"] for item in results] == [0, 1, 0]
+    assert all(rules[item["ruleIndex"]]["id"] == item["ruleId"] for item in results)
