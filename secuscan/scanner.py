@@ -2164,14 +2164,6 @@ class _Visitor(ast.NodeVisitor):
                     f"Secret codé en dur dans l'argument « {kw.arg} ».",
                     "Déplacer le secret dans une variable d'environnement.",
                 )
-        # ssl._create_unverified_context disables certificate and hostname checks.
-        if module == "ssl" and method == "_create_unverified_context":
-            self._flag(
-                node, "TLS-002", SEV_HIGH,
-                "Création d'un contexte SSL sans vérification des certificats : l'identité du serveur distant n'est pas authentifiée.",
-                "Utiliser ssl.create_default_context() et conserver la vérification des certificats et des noms d'hôte.",
-            )
-
             if kw.arg == "verify" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
                 self._flag(
                     node, "TLS-001", SEV_HIGH,
@@ -2195,6 +2187,14 @@ class _Visitor(ast.NodeVisitor):
                     "Le mode debug est explicitement activé ; cela peut exposer des informations sensibles si cette configuration est utilisée en production.",
                     "Désactiver DEBUG dans les paramètres de production et vérifier la configuration effective au déploiement.",
                 )
+
+        # ssl._create_unverified_context disables certificate and hostname checks.
+        if module == "ssl" and method == "_create_unverified_context":
+            self._flag(
+                node, "TLS-002", SEV_HIGH,
+                "Création d'un contexte SSL sans vérification des certificats : l'identité du serveur distant n'est pas authentifiée.",
+                "Utiliser ssl.create_default_context() et conserver la vérification des certificats et des noms d'hôte.",
+            )
 
         if module is None and isinstance(func, ast.Name) and method in {"eval", "exec"}:
             self._flag(
