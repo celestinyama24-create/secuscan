@@ -1662,6 +1662,56 @@ class _Visitor(ast.NodeVisitor):
                     "Utiliser ssl.create_default_context() ou ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT) et définir une version minimale moderne si nécessaire.",
                 )
 
+        # JWT verification must never be disabled for untrusted tokens.
+        if module == "jwt" and method == "decode":
+            verify_disabled = any(
+                keyword.arg == "verify"
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value is False
+                for keyword in node.keywords
+            )
+            options = next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "options"),
+                None,
+            )
+            if isinstance(options, ast.Dict):
+                verify_disabled = verify_disabled or any(
+                    isinstance(key, ast.Constant)
+                    and key.value == "verify_signature"
+                    and isinstance(value, ast.Constant)
+                    and value.value is False
+                    for key, value in zip(options.keys, options.values)
+                )
+            if verify_disabled:
+                self._flag(
+                    node, "JWT-001", SEV_CRITICAL,
+                    "Le décodage JWT désactive explicitement la vérification de signature.",
+                    "Ne jamais désactiver verify_signature pour un jeton non fiable ; vérifier la signature avec une liste d'algorithmes autorisés et une clé de confiance.",
+                )
+
+        # The unsecured JWT algorithm "none" must not be accepted or emitted.
+        if module == "jwt" and method in {"encode", "decode"}:
+            for keyword in node.keywords:
+                if keyword.arg not in {"algorithm", "algorithms"}:
+                    continue
+                value = keyword.value
+                candidates = (
+                    value.elts if isinstance(value, (ast.List, ast.Tuple))
+                    else [value]
+                )
+                if any(
+                    isinstance(candidate, ast.Constant)
+                    and isinstance(candidate.value, str)
+                    and candidate.value.lower() == "none"
+                    for candidate in candidates
+                ):
+                    self._flag(
+                        node, "JWT-002", SEV_HIGH,
+                        "L'algorithme JWT non signé « none » est explicitement configuré.",
+                        "Refuser l'algorithme none et imposer un algorithme de signature fort et explicitement autorisé, par exemple HS256 ou RS256 selon votre gestion des clés.",
+                    )
+                    break
+
         # Tar archives can write outside the extraction directory when the
         # legacy fully-trusted extraction behavior is used (notably Python < 3.14).
         is_tar_extraction = (

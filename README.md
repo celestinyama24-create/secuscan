@@ -41,6 +41,8 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 | `TLS-002` | Haute | Création d'un contexte SSL avec `ssl._create_unverified_context()` sans validation des certificats |
 | `TLS-003` | Haute | Utilisation explicite de protocoles SSL/TLS obsolètes (`SSLv2`, `SSLv3`, TLS 1.0 ou TLS 1.1) |
 | `CRYPTO-001` | Moyenne | Utilisation de MD5 ou SHA-1 via `hashlib` sans `usedforsecurity=False` explicite |
+| `JWT-001` | Critique | Décodage JWT avec vérification de signature désactivée |
+| `JWT-002` | Haute | Utilisation de l'algorithme JWT non signé `none` |
 | `CFG-001` | Moyenne | Paramètre `DEBUG=True` ou mode debug explicitement activé (à confirmer selon la configuration de production) |
 | `EVAL-001/002` | Haute | `eval()` / `exec()` |
 | `DEP-001` | Haute | Dépendance Python avec vulnérabilité connue (via pip-audit) |
