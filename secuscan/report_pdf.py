@@ -165,7 +165,7 @@ def export_pdf(report: Dict[str, Any], destination: str) -> Path:
         canvas.restoreState()
 
     document = SimpleDocTemplate(
-        str(output), pagesize=A4,
+        temporary_name, pagesize=A4,
         rightMargin=20 * mm, leftMargin=20 * mm,
         topMargin=18 * mm, bottomMargin=20 * mm,
         title=translate("report.title", language),
