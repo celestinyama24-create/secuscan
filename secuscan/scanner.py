@@ -1776,11 +1776,7 @@ class _Visitor(ast.NodeVisitor):
             for child in ast.iter_child_nodes(node)
         )
 
-    def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
-        func = node.func
-        module, method = self._call_target(func)
-        self._analyze_instance_method(node)
-
+    def _check_call_crypto_archive(self, node: ast.Call, func: ast.AST, module: str | None, method: str | None) -> None:
         # Python's pseudo-random generator is predictable and must not create
         # authentication credentials, session identifiers or security nonces.
         if (
@@ -1920,6 +1916,8 @@ class _Visitor(ast.NodeVisitor):
                 )
 
 
+
+    def _check_call_data_flow_network(self, node: ast.Call, func: ast.AST, module: str | None, method: str | None) -> None:
         # Suit les mutations explicites des dictionnaires qui stockent des fragments SQL.
         if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
             container_name = func.value.id
@@ -2114,6 +2112,8 @@ class _Visitor(ast.NodeVisitor):
                     "Pour une redirection relative, vérifier que scheme et netloc sont tous deux vides après parsing ; sinon, n'accepter que http/https et des hôtes explicitement autorisés avant la redirection.",
                 )
 
+
+    def _check_call_xml_cookie_command(self, node: ast.Call, func: ast.AST, module: str | None, method: str | None) -> None:
         # XXE : activation explicite des entités générales ou paramétriques SAX.
         if method == "setFeature" and len(node.args) >= 2:
             feature, enabled = node.args[0], node.args[1]
@@ -2273,6 +2273,8 @@ class _Visitor(ast.NodeVisitor):
                 "Éviter les API qui invoquent un shell ; préférer subprocess avec une liste d'arguments et shell=False.",
             )
 
+
+    def _check_call_output_deserialization(self, node: ast.Call, func: ast.AST, module: str | None, method: str | None) -> None:
         # Reflected XSS: framework response objects generally serve strings as HTML.
         # JSON response helpers are intentionally excluded because their content type is JSON.
         response_sink = (
@@ -2497,8 +2499,16 @@ class _Visitor(ast.NodeVisitor):
                 "Supprimer eval/exec ; utiliser ast.literal_eval() pour les données simples.",
             )
 
-        self.generic_visit(node)
 
+    def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
+        func = node.func
+        module, method = self._call_target(func)
+        self._analyze_instance_method(node)
+        self._check_call_crypto_archive(node, func, module, method)
+        self._check_call_data_flow_network(node, func, module, method)
+        self._check_call_xml_cookie_command(node, func, module, method)
+        self._check_call_output_deserialization(node, func, module, method)
+        self.generic_visit(node)
 
 def scan_python_file(
     path: Path,
