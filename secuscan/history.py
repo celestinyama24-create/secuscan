@@ -50,6 +50,8 @@ def save_report(report: Dict[str, Any], history_dir: Path) -> str:
     # Never write scan reports through a caller-controlled directory symlink.
     if history_dir.is_symlink():
         raise ValueError("Le répertoire d'historique ne peut pas être un lien symbolique.")
+    if history_dir.exists() and not history_dir.is_dir():
+        raise ValueError("Le chemin d'historique doit désigner un répertoire.")
     history_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         directory_mode = os.lstat(history_dir).st_mode
