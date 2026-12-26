@@ -227,6 +227,25 @@ def test_does_not_flag_atomic_tempfile_creation(tmp_path):
     assert "TMP-001" not in f
 
 
+def test_detects_unverified_ssl_context(tmp_path):
+    f = _scan(tmp_path, "import ssl\ncontext = ssl._create_unverified_context()\n")
+    assert "TLS-002" in f
+
+
+def test_detects_imported_unverified_ssl_context_alias(tmp_path):
+    f = _scan(
+        tmp_path,
+        "from ssl import _create_unverified_context as insecure_context\n"
+        "context = insecure_context()\n",
+    )
+    assert "TLS-002" in f
+
+
+def test_does_not_flag_verified_default_ssl_context(tmp_path):
+    f = _scan(tmp_path, "import ssl\ncontext = ssl.create_default_context()\n")
+    assert "TLS-002" not in f
+
+
 def test_detects_verify_false(tmp_path):
     f = _scan(tmp_path, "import requests\nrequests.get(url, verify=False)\n")
     assert "TLS-001" in f
