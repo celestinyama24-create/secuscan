@@ -63,6 +63,28 @@ def test_does_not_flag_sensitive_cookie_with_secure_flags(tmp_path):
     assert not [f for f in _findings(tmp_path, source) if f.rule == "COOKIE-001"]
 
 
+
+def test_detects_sensitive_cookie_samesite_none_without_secure(tmp_path):
+    source = 'response.set_cookie("session_id", token, httponly=True, samesite="None")\n'
+    assert any(f.rule == "COOKIE-002" for f in _findings(tmp_path, source))
+
+
+def test_detects_samesite_none_case_insensitively(tmp_path):
+    source = 'response.set_cookie("auth_token", token, secure=False, samesite="nOnE")\n'
+    assert any(f.rule == "COOKIE-002" for f in _findings(tmp_path, source))
+
+
+def test_does_not_flag_samesite_none_with_secure_cookie(tmp_path):
+    source = 'response.set_cookie("session_id", token, secure=True, httponly=True, samesite="None")\n'
+    assert not [f for f in _findings(tmp_path, source) if f.rule == "COOKIE-002"]
+
+
+def test_does_not_flag_lax_or_strict_cookie_samesite(tmp_path):
+    for value in ("Lax", "Strict"):
+        source = f'response.set_cookie("session_id", token, samesite="{value}")\n'
+        assert not [f for f in _findings(tmp_path, source) if f.rule == "COOKIE-002"]
+
+
 def test_does_not_flag_non_sensitive_cookie(tmp_path):
     source = 'response.set_cookie("theme", "dark")\n'
     assert not [f for f in _findings(tmp_path, source) if f.rule == "COOKIE-001"]

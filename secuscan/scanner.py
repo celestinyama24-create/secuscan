@@ -1921,6 +1921,7 @@ class _Visitor(ast.NodeVisitor):
             cookie_key = node.args[0] if node.args else None
             secure = False
             httponly = False
+            samesite_none = False
             for keyword in node.keywords:
                 if keyword.arg in {"key", "name"}:
                     cookie_key = keyword.value
@@ -1928,12 +1929,24 @@ class _Visitor(ast.NodeVisitor):
                     secure = isinstance(keyword.value, ast.Constant) and keyword.value.value is True
                 elif keyword.arg == "httponly":
                     httponly = isinstance(keyword.value, ast.Constant) and keyword.value.value is True
+                elif keyword.arg == "samesite":
+                    samesite_none = (
+                        isinstance(keyword.value, ast.Constant)
+                        and isinstance(keyword.value.value, str)
+                        and keyword.value.value.lower() == "none"
+                    )
             if isinstance(cookie_key, ast.Constant) and isinstance(cookie_key.value, str):
                 cookie_name = cookie_key.value.lower()
                 sensitive_cookie = any(
                     marker in cookie_name
                     for marker in ("session", "auth", "token", "userid", "user_id", "jwt", "admin", "access", "refresh")
                 )
+                if sensitive_cookie and samesite_none and not secure:
+                    self._flag(
+                        node, "COOKIE-002", SEV_MEDIUM,
+                        f"Le cookie sensible « {cookie_key.value} » utilise SameSite=None sans Secure.",
+                        "Définir secure=True lorsque SameSite=None est nécessaire ; sinon préférer SameSite=Lax ou Strict.",
+                    )
                 if sensitive_cookie and (not secure or not httponly):
                     missing = []
                     if not secure:
