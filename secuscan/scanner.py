@@ -1618,6 +1618,24 @@ class _Visitor(ast.NodeVisitor):
         module, method = self._call_target(func)
         self._analyze_instance_method(node)
 
+        # Reject explicitly obsolete TLS protocol versions when constructing a context.
+        if module == "ssl" and method == "SSLContext":
+            legacy_protocols = {
+                "PROTOCOL_SSLv2", "PROTOCOL_SSLv3",
+                "PROTOCOL_TLSv1", "PROTOCOL_TLSv1_1",
+            }
+            if any(
+                isinstance(argument, ast.Attribute)
+                and argument.attr in legacy_protocols
+                and self._call_target(argument.value)[0] == "ssl"
+                for argument in node.args[:1]
+            ):
+                self._flag(
+                    node, "TLS-003", SEV_HIGH,
+                    "Création d'un contexte avec une version SSL/TLS obsolète et vulnérable.",
+                    "Utiliser ssl.create_default_context() ou ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT) et définir une version minimale moderne si nécessaire.",
+                )
+
         # Tar archives can write outside the extraction directory when the
         # legacy fully-trusted extraction behavior is used (notably Python < 3.14).
         is_tar_extraction = (
