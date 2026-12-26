@@ -457,18 +457,28 @@ class _Visitor(ast.NodeVisitor):
                 f"Le paramètre Django {name} est explicitement désactivé.",
                 "Activer ce paramètre en production afin de renforcer le transport HTTPS et les en-têtes de sécurité.",
             )
-        elif (
-            name == "SECURE_HSTS_SECONDS"
-            and isinstance(value, ast.Constant)
-            and isinstance(value.value, int)
-            and not isinstance(value.value, bool)
-            and value.value <= 0
-        ):
-            self._flag(
-                node, "CFG-002", SEV_MEDIUM,
-                "SECURE_HSTS_SECONDS est nul ou négatif : le navigateur ne reçoit pas de politique HSTS effective.",
-                "Configurer une durée HSTS positive après avoir confirmé que tout le site fonctionne en HTTPS.",
-            )
+        elif name == "SECURE_HSTS_SECONDS":
+            hsts_value = None
+            if isinstance(value, ast.Constant):
+                hsts_value = value.value
+            elif (
+                isinstance(value, ast.UnaryOp)
+                and isinstance(value.op, ast.USub)
+                and isinstance(value.operand, ast.Constant)
+                and isinstance(value.operand.value, int)
+                and not isinstance(value.operand.value, bool)
+            ):
+                hsts_value = -value.operand.value
+            if (
+                isinstance(hsts_value, int)
+                and not isinstance(hsts_value, bool)
+                and hsts_value <= 0
+            ):
+                self._flag(
+                    node, "CFG-002", SEV_MEDIUM,
+                    "SECURE_HSTS_SECONDS est nul ou négatif : le navigateur ne reçoit pas de politique HSTS effective.",
+                    "Configurer une durée HSTS positive après avoir confirmé que tout le site fonctionne en HTTPS.",
+                )
         elif name == "ALLOWED_HOSTS" and isinstance(value, (ast.List, ast.Tuple, ast.Set)):
             if any(
                 isinstance(item, ast.Constant) and item.value == "*"
