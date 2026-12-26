@@ -92,3 +92,15 @@ def test_scanner_skips_access_control_functions_with_branching_or_custom_guards(
     )
     result = scan_directory(source)
     assert not [finding for finding in result.findings if finding.rule == "IDOR-001"]
+
+
+def test_request_get_is_not_mistaken_for_an_orm_lookup(tmp_path):
+    source = tmp_path / "app.py"
+    source.write_text(
+        "def home():\n"
+        "    display_name = request.args.get('name', 'visitor')\n"
+        "    return render_template('hello.html', display_name=display_name)\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(source)
+    assert not [finding for finding in result.findings if finding.rule == "IDOR-001"]
