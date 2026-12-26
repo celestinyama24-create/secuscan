@@ -1,5 +1,6 @@
 """Régressions de comparaison des lignes de base SecuScan."""
 import json
+import os
 
 import pytest
 
@@ -30,7 +31,7 @@ def test_baseline_counts_duplicate_occurrences(tmp_path):
     new, fixed = diff_findings([finding(line=20)], baseline)
 
     assert new == []
-    assert fixed == [[ "SQLI-001", "app.py", "Injection SQL" ]]
+    assert fixed == [["SQLI-001", "app.py", "Injection SQL"]]
 
 
 def test_new_duplicate_is_reported_when_baseline_has_one_occurrence(tmp_path):
@@ -84,3 +85,19 @@ def test_diff_findings_accepts_legacy_set_baseline():
 
     assert new == []
     assert fixed == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Les liens symboliques POSIX ne sont pas disponibles")
+def test_load_baseline_rejects_symlinked_report(tmp_path):
+    outside = tmp_path / "outside.json"
+    write_report(outside, [finding()])
+    link = tmp_path / "baseline.json"
+    link.symlink_to(outside)
+
+    with pytest.raises(ValueError, match="lien symbolique"):
+        load_baseline(link)
+
+
+def test_load_baseline_rejects_directory(tmp_path):
+    with pytest.raises(ValueError, match="fichier ordinaire"):
+        load_baseline(tmp_path)
