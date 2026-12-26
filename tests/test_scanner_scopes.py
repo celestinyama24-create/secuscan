@@ -225,3 +225,17 @@ def test_dynamic_sql_taint_reaches_sink_through_chained_local_helpers(tmp_path):
         "    outer(query)\n"
     )
     assert "SQLI-002" in _rules(tmp_path, source)
+
+
+def test_scanner_skips_generated_and_tool_cache_directories(tmp_path):
+    excluded = (
+        ".tox", ".nox", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+        ".cache", ".eggs", "build", "dist",
+    )
+    for directory in excluded:
+        generated = tmp_path / directory / "generated.py"
+        generated.parent.mkdir(parents=True, exist_ok=True)
+        generated.write_text("eval(user_input)\n", encoding="utf-8")
+
+    result = scan_directory(tmp_path)
+    assert not [finding for finding in result.findings if finding.rule == "EVAL-001"]

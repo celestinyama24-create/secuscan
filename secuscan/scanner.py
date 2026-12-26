@@ -2338,7 +2338,11 @@ def scan_directory(root: Path) -> ScanResult:
         if not path.is_file():
             continue
         parts = {part.lower() for part in path.parts}
-        if parts.intersection({".git", "node_modules", "venv", ".venv", "__pycache__"}):
+        if parts.intersection({
+            ".git", "node_modules", "venv", ".venv", "__pycache__",
+            ".tox", ".nox", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+            ".cache", ".eggs", "build", "dist",
+        }):
             continue
         if path.suffix.lower() == ".py":
             python_paths.append(path)
