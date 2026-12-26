@@ -64,6 +64,11 @@ jobs:
           for path in reports:
               report = json.loads(path.read_text(encoding="utf-8"))
               findings = report.get("findings", [])
+              rules = {finding.get("rule") for finding in findings}
+              if "vulnerable" in path.stem and "IDOR-001" not in rules:
+                  raise SystemExit(f"Expected IDOR-001 in vulnerable fixture {path.name}")
+              if "safe" in path.stem and "IDOR-001" in rules:
+                  raise SystemExit(f"Unexpected IDOR-001 in safe fixture {path.name}")
               lines.append(f"| {path.stem} | {len(findings)} |")
               for finding in findings:
                   print(
@@ -72,8 +77,8 @@ jobs:
                   )
           lines.extend([
               "",
-              "This is a measurement baseline. No IDOR rule is currently asserted; "
-              "zero findings in a vulnerable fixture must not be interpreted as safe.",
+              "IDOR-001 is an experimental candidate heuristic for these paired "
+              "fixtures only; this passing benchmark does not establish general IDOR coverage.",
               "",
               "See docs/access-control-benchmark.md for scope and limitations.",
           ])
