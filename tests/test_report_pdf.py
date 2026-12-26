@@ -105,4 +105,4 @@ def test_export_pdf_splits_very_long_finding_across_pages(tmp_path):
     pdf_bytes = output.read_bytes()
 
     assert pdf_bytes.startswith(b"%PDF")
-    assert len(re.findall(rb"/Type\\s*/Page\\b", pdf_bytes)) >= 2
+    assert len(re.findall(rb"/Type\s*/Page\b", pdf_bytes)) >= 2
