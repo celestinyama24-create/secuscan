@@ -2095,6 +2095,15 @@ class _Visitor(ast.NodeVisitor):
                     "Utiliser yaml.safe_load() ou yaml.load(..., Loader=yaml.SafeLoader).",
                 )
 
+        # tempfile.mktemp() only chooses a name; it does not create the file.
+        # Another process can claim the path before the caller opens it.
+        if module == "tempfile" and method == "mktemp":
+            self._flag(
+                node, "TMP-001", SEV_MEDIUM,
+                "tempfile.mktemp() crée un nom temporaire sans réserver le fichier : une course peut permettre une substitution ou un accès à un fichier inattendu.",
+                "Utiliser tempfile.mkstemp() ou tempfile.NamedTemporaryFile() afin de créer le fichier de manière atomique.",
+            )
+
         # Désérialiseurs compatibles pickle : leurs formats peuvent exécuter du
         # code lors du chargement d'un contenu contrôlé par un tiers.
         unsafe_deserializers = {
