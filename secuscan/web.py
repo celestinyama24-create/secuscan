@@ -327,7 +327,7 @@ def create_app(history_dir: Optional[Path] = None, language: str = "en") -> Flas
         try:
             parsed_host = urlsplit("//" + request.host)
             hostname = parsed_host.hostname
-            parsed_host.port
+            _ = parsed_host.port
         except ValueError:
             abort(400)
         if (
