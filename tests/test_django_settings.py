@@ -87,7 +87,7 @@ def test_detects_django_session_and_csrf_cookies_without_secure(tmp_path, source
     "CSRF_COOKIE_SECURE = True\n",
     "SESSION_COOKIE_HTTPONLY = True\n",
     "CSRF_COOKIE_HTTPONLY = False\n",
-    "SESSION_COOKIE_SECURE = False\nif DEBUG: pass\n",
+    "SESSION_COOKIE_SAMESITE = \"Lax\"\n",
 ])
 def test_does_not_flag_secure_or_unrelated_cookie_settings(tmp_path, source):
     findings = _findings(tmp_path, source)
