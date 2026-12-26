@@ -101,6 +101,14 @@ pas conçu pour générer des secrets imprévisibles. Utilisez le module `secret
 (`token_urlsafe`, `token_bytes`, `randbelow`) ou `os.urandom()`.
 Les usages ordinaires de `random` ne sont pas signalés.
 
+### Cookies de session et CSRF Django
+
+La règle `COOKIE-003` signale les paramètres `SESSION_COOKIE_SECURE=False` et
+`CSRF_COOKIE_SECURE=False`, y compris dans les dictionnaires de configuration et
+les affectations annotées. En production HTTPS, ces cookies doivent être transmis
+uniquement sur des connexions sécurisées. Les configurations locales de développement
+peuvent nécessiter des valeurs différentes.
+
 ### Configuration de déploiement Django
 
 La règle `CFG-002` signale les configurations explicitement risquées : redirection HTTPS
