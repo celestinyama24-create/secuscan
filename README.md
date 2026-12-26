@@ -25,6 +25,7 @@ Les pages de détail conservent la langue du rapport enregistré par défaut, ma
 | `XSS-001/002/003/010` | Haute / Moyenne | XSS (`mark_safe`, `render_template_string`, réponses HTML Flask/Django contenant des données de requête, filtre `|safe`) |
 | `DESER-001/002` | Haute | Désérialisation non sûre (YAML non sûr, `pickle`, `dill`, `cloudpickle`, `joblib`, `shelve`, `torch.load` sans `weights_only=True`, `numpy.load` avec `allow_pickle=True`) |
 | `ARCHIVE-001` | Haute | Extraction TAR sans filtre `data` explicite ou avec `fully_trusted` (risque de traversée de chemins selon la version Python) |
+| `TMP-001` | Moyenne | Utilisation de `tempfile.mktemp()` sans création atomique du fichier (risque de course) |
 | `PATH-001` | Haute | Traversée de répertoires (chemin de fichier contrôlé directement ou via des variables locales par une requête web) |
 | `SSRF-001` | Haute | Destination issue d'une requête transmise à `requests`/`requests.api`, `httpx`, `urllib.request`, `aiohttp`, `urllib3`, `http.client` ou `socket` (formes reconnues) |
 | `XSS-010` | Moyenne | Désactivation de l'auto-échappement Jinja (`|safe`, `{% filter safe %}`, `{% autoescape false %}` et `Environment(autoescape=False)`) dans les templates et environnements Jinja2 `.html`, `.htm`, `.jinja`, `.jinja2` et `.j2` |
