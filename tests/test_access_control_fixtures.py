@@ -187,3 +187,29 @@ def test_flask_sqlalchemy_username_lookup_is_not_assumed_to_be_idor(tmp_path):
     )
     result = scan_directory(source)
     assert not [finding for finding in result.findings if finding.rule == "IDOR-001"]
+
+
+
+def test_flask_sqlalchemy_get_or_404_with_generic_id_parameter_is_reported(tmp_path):
+    source = tmp_path / "app.py"
+    source.write_text(
+        "@bp.route('/documents/<int:id>')\\n"
+        "def read_document(id):\\n"
+        "    document = db.get_or_404(Document, id)\\n"
+        "    return jsonify({'id': document.id})\\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(source)
+    assert [finding for finding in result.findings if finding.rule == "IDOR-001"]
+
+
+def test_django_lookup_with_generic_pk_parameter_is_reported(tmp_path):
+    source = tmp_path / "views.py"
+    source.write_text(
+        "def read_document(pk):\\n"
+        "    document = Document.objects.get(pk=pk)\\n"
+        "    return JsonResponse({'id': document.id})\\n",
+        encoding="utf-8",
+    )
+    result = scan_directory(source)
+    assert [finding for finding in result.findings if finding.rule == "IDOR-001"]
