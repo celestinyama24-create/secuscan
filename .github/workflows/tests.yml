@@ -30,3 +30,5 @@ jobs:
           python -m build
       - name: Run tests
         run: pytest
+      - name: Evaluate labelled security corpus
+        run: python tests/evaluate_labelled_corpus.py
