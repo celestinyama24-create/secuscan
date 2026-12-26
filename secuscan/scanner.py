@@ -1636,6 +1636,32 @@ class _Visitor(ast.NodeVisitor):
                     "Pour les empreintes de sécurité, préférer SHA-256 ou SHA-3. Pour les mots de passe, utiliser une fonction dédiée comme Argon2id, scrypt ou PBKDF2.",
                 )
 
+        # Reject explicitly obsolete TLS protocol versions when constructing a context.
+        if module == "ssl" and method == "SSLContext":
+            legacy_protocols = {
+                "PROTOCOL_SSLv2", "PROTOCOL_SSLv3",
+                "PROTOCOL_TLSv1", "PROTOCOL_TLSv1_1",
+            }
+
+            def is_legacy_protocol(argument: ast.AST) -> bool:
+                if isinstance(argument, ast.Attribute) and argument.attr in legacy_protocols:
+                    return (
+                        isinstance(argument.value, ast.Name)
+                        and self.module_aliases.get(argument.value.id, argument.value.id) == "ssl"
+                    )
+                if isinstance(argument, ast.Name):
+                    return self.imported_names.get(argument.id) in {
+                        f"ssl.{protocol}" for protocol in legacy_protocols
+                    }
+                return False
+
+            if any(is_legacy_protocol(argument) for argument in node.args[:1]):
+                self._flag(
+                    node, "TLS-003", SEV_HIGH,
+                    "Création d'un contexte avec une version SSL/TLS obsolète et vulnérable.",
+                    "Utiliser ssl.create_default_context() ou ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT) et définir une version minimale moderne si nécessaire.",
+                )
+
         # Tar archives can write outside the extraction directory when the
         # legacy fully-trusted extraction behavior is used (notably Python < 3.14).
         is_tar_extraction = (
