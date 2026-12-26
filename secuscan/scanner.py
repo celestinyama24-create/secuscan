@@ -1765,7 +1765,10 @@ class _Visitor(ast.NodeVisitor):
                 )
 
         # Open redirect : une destination issue d'une requête est transmise à redirect().
-        if module in {"flask", "django.shortcuts"} and method == "redirect":
+        if (
+            (module in {"flask", "django.shortcuts"} and method == "redirect")
+            or (module in {"starlette.responses", "fastapi.responses"} and method == "RedirectResponse")
+        ):
             destination = node.args[0] if node.args else None
             for keyword in node.keywords:
                 if keyword.arg in {"location", "url"}:
