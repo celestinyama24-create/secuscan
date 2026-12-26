@@ -141,9 +141,18 @@ class _Visitor(ast.NodeVisitor):
         # Résout progressivement les chaînes de fonctions locales, même lorsque
         # l'appelant est déclaré avant la fonction qu'il délègue.
         for _ in range(len(functions) + 1):
+            previous_parameter_summaries = deepcopy(self.function_taint_summaries)
+            previous_return_summaries = deepcopy(self.function_return_summaries)
             for function in functions:
                 self._summarize_function_parameters(function)
                 self._summarize_function_returns(function)
+            # Les dictionnaires de résumés servent aussi de cache : dès qu'un
+            # passage ne les modifie plus, les dépendances locales ont convergé.
+            if (
+                self.function_taint_summaries == previous_parameter_summaries
+                and self.function_return_summaries == previous_return_summaries
+            ):
+                break
         self.generic_visit(node)
 
     def _summarize_function_parameters(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
@@ -2477,29 +2486,32 @@ def scan_python_file(
     result: ScanResult,
     external_function_taint_summaries: dict[tuple[str, str], list[dict[str, object]]] | None = None,
 ) -> None:
+    finding_start = len(result.findings)
     try:
-        source = path.read_text(encoding="utf-8", errors="replace")
+        source = path.read_text(encoding="utf-8-sig", errors="replace")
         tree = ast.parse(source, filename=str(path))
-    except (SyntaxError, UnicodeError) as exc:
+        _Visitor(str(path), result, external_function_taint_summaries).visit(tree)
+    except (SyntaxError, UnicodeError, RecursionError, MemoryError) as exc:
+        # Un fichier pathologique ne doit ni interrompre le projet ni laisser
+        # des résultats partiels qui pourraient être pris pour une analyse complète.
+        del result.findings[finding_start:]
         result.add(
             str(path), getattr(exc, "lineno", 0) or 0, "PARSE-001", SEV_INFO,
-            "Fichier non analysable (erreur de syntaxe ou d'encodage).", "-",
+            "Fichier non analysable (syntaxe, encodage ou limites de ressources).", "-",
         )
-        return
     except OSError:
+        del result.findings[finding_start:]
         result.add(
             str(path), 0, "SCAN-IO-001", SEV_INFO,
             "Fichier Python inaccessible ; son contenu n'a pas pu être analysé.",
             "Vérifier les droits de lecture et relancer l'analyse.",
         )
-        return
-    _Visitor(str(path), result, external_function_taint_summaries).visit(tree)
 
 
 def scan_template_file(path: Path, result: ScanResult) -> None:
     """Détecte quelques motifs XSS simples dans les templates HTML."""
     try:
-        content = path.read_text(encoding="utf-8", errors="replace")
+        content = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return
     unsafe_template_patterns = (
@@ -2714,13 +2726,18 @@ def scan_directory(root: Path) -> ScanResult:
             module_name = module_name[:-9]
         try:
             tree = ast.parse(
-                python_path.read_text(encoding="utf-8", errors="replace"),
+                python_path.read_text(encoding="utf-8-sig", errors="replace"),
                 filename=str(python_path),
             )
-        except (SyntaxError, UnicodeError, OSError):
+        except (SyntaxError, UnicodeError, OSError, RecursionError, MemoryError):
             continue
         summary_visitor = _Visitor(str(python_path), ScanResult())
-        summary_visitor.visit(tree)
+        try:
+            summary_visitor.visit(tree)
+        except (RecursionError, MemoryError):
+            # Le passage de résumé est facultatif : le passage principal
+            # signalera proprement PARSE-001 pour ce fichier.
+            continue
         for function_name, summaries in summary_visitor.function_taint_summaries.items():
             external_summaries[(module_name, function_name)] = summaries
 
