@@ -1,4 +1,9 @@
-from tests.evaluate_labelled_corpus import evaluate_rule_groups
+from pathlib import Path
+import runpy
+
+evaluate_rule_groups = runpy.run_path(
+    str(Path(__file__).with_name("evaluate_labelled_corpus.py"))
+)["evaluate_rule_groups"]
 
 
 def test_rule_metric_accepts_any_rule_in_an_expected_alternative_group():
