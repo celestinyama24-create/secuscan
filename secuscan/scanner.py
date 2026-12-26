@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 from .call_rules import _CallRulesMixin
+from .access_control import scan_access_control
 from .rule_constants import (
     SECRET_NAMES,
     SEV_CRITICAL,
@@ -1792,6 +1793,7 @@ def scan_python_file(
         source = path.read_text(encoding="utf-8-sig", errors="replace")
         tree = ast.parse(source, filename=str(path))
         _Visitor(str(path), result, external_function_taint_summaries).visit(tree)
+        scan_access_control(tree, str(path), result)
     except (SyntaxError, UnicodeError, RecursionError, MemoryError) as exc:
         # Un fichier pathologique ne doit ni interrompre le projet ni laisser
         # des résultats partiels qui pourraient être pris pour une analyse complète.
