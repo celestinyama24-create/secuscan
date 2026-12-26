@@ -431,6 +431,55 @@ class _Visitor(ast.NodeVisitor):
                     "Déplacer le secret dans une variable d'environnement (os.environ / python-dotenv).",
                 )
 
+    def _check_django_security_setting(
+        self, target: ast.AST, value: ast.AST, node: ast.AST
+    ) -> None:
+        """Flag explicitly unsafe Django deployment settings."""
+        name = None
+        if isinstance(target, ast.Name):
+            name = target.id
+        elif isinstance(target, ast.Attribute):
+            name = target.attr
+        elif isinstance(target, ast.Constant) and isinstance(target.value, str):
+            name = target.value
+        elif (
+            isinstance(target, ast.Subscript)
+            and isinstance(target.slice, ast.Constant)
+            and isinstance(target.slice.value, str)
+        ):
+            name = target.slice.value
+        if name in {
+            "SECURE_SSL_REDIRECT",
+            "SECURE_CONTENT_TYPE_NOSNIFF",
+        } and isinstance(value, ast.Constant) and value.value is False:
+            self._flag(
+                node, "CFG-002", SEV_MEDIUM,
+                f"Le paramètre Django {name} est explicitement désactivé.",
+                "Activer ce paramètre en production afin de renforcer le transport HTTPS et les en-têtes de sécurité.",
+            )
+        elif (
+            name == "SECURE_HSTS_SECONDS"
+            and isinstance(value, ast.Constant)
+            and isinstance(value.value, int)
+            and not isinstance(value.value, bool)
+            and value.value <= 0
+        ):
+            self._flag(
+                node, "CFG-002", SEV_MEDIUM,
+                "SECURE_HSTS_SECONDS est nul ou négatif : le navigateur ne reçoit pas de politique HSTS effective.",
+                "Configurer une durée HSTS positive après avoir confirmé que tout le site fonctionne en HTTPS.",
+            )
+        elif name == "ALLOWED_HOSTS" and isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+            if any(
+                isinstance(item, ast.Constant) and item.value == "*"
+                for item in value.elts
+            ):
+                self._flag(
+                    node, "CFG-002", SEV_MEDIUM,
+                    "ALLOWED_HOSTS autorise tous les hôtes avec le joker « * ».",
+                    "Définir explicitement les noms d'hôte attendus dans ALLOWED_HOSTS.",
+                )
+
     def _check_debug_assignment(self, target: ast.AST, value: ast.AST, node: ast.AST) -> None:
         """Repère les paramètres DEBUG explicitement activés dans le code."""
         if not isinstance(value, ast.Constant) or value.value is not True:
@@ -483,6 +532,7 @@ class _Visitor(ast.NodeVisitor):
             if key is not None:
                 self._check_secret_mapping_entry(key, value, node)
                 self._check_debug_assignment(key, value, node)
+                self._check_django_security_setting(key, value, node)
         self.generic_visit(node)
 
     @staticmethod
@@ -637,6 +687,7 @@ class _Visitor(ast.NodeVisitor):
                         sql_attrs.pop(target.attr, None)
             self._check_secret_assignment(target, node.value, node)
             self._check_debug_assignment(target, node.value, node)
+            self._check_django_security_setting(target, node.value, node)
         previous_sensitive = self._security_sensitive_assignment
         self._security_sensitive_assignment = any(
             self._security_sensitive_target(target) for target in node.targets
@@ -649,6 +700,7 @@ class _Visitor(ast.NodeVisitor):
         self._security_sensitive_assignment = self._security_sensitive_target(node.target)
         # Couvre les déclarations annotées pour les mêmes flux que les affectations simples.
         if node.value is not None:
+            self._check_django_security_setting(node.target, node.value, node)
             if isinstance(node.target, ast.Name):
                 name = node.target.id
                 container_items = self._container_sql_items(node.value)
