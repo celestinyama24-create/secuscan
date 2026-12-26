@@ -18,9 +18,13 @@ def test_access_control_benchmark_fixtures_are_valid_python():
 def test_flask_vulnerable_fixture_contains_unscoped_lookup_and_response():
     tree = ast.parse(_source("flask", "vulnerable.py"))
     calls = [
-        node.func.attr
+        (
+            node.func.attr
+            if isinstance(node.func, ast.Attribute)
+            else node.func.id
+        )
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        if isinstance(node, ast.Call) and isinstance(node.func, (ast.Attribute, ast.Name))
     ]
     assert "get" in calls
     assert "jsonify" in calls
