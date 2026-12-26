@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Tuple
+from typing import Any, Iterable, List, Mapping, Tuple, Union
 
 FindingKey = Tuple[str, str, str]
 
@@ -62,7 +62,7 @@ def load_baseline(path: str | Path) -> Counter:
 
 def diff_findings(
     findings: List[Any],
-    baseline: Mapping[FindingKey, int] | Iterable[FindingKey],
+    baseline: Union[Mapping[FindingKey, int], Iterable[FindingKey]],
 ) -> Tuple[List[Any], List[List[str]]]:
     """Return new findings and fixed occurrences, matching duplicate counts."""
     remaining = Counter(baseline) if isinstance(baseline, Mapping) else Counter(baseline)
