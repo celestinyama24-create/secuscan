@@ -5,6 +5,7 @@ import subprocess
 import pytest
 
 from secuscan.dependency_audit import (
+    DependencyAuditBatchError,
     DependencyAuditError,
     find_locked_project_dirs,
     find_requirement_files,
@@ -152,3 +153,47 @@ def test_malformed_pip_audit_json_is_an_error(tmp_path, monkeypatch, payload):
     monkeypatch.setattr("secuscan.dependency_audit.subprocess.run", fake_run)
     with pytest.raises(DependencyAuditError, match="Structure JSON inattendue"):
         scan_dependencies(tmp_path)
+
+
+
+def test_partial_dependency_audit_preserves_successful_findings(tmp_path, monkeypatch):
+    first = tmp_path / "requirements-a.txt"
+    second = tmp_path / "requirements-b.txt"
+    first.write_text("flask==1.0\\n", encoding="utf-8")
+    second.write_text("requests==2.0\\n", encoding="utf-8")
+
+    def fake_audit(path, result):
+        if path == second:
+            raise DependencyAuditError("simulated registry failure")
+        result.add(
+            str(path), 0, "DEP-001", "haute",
+            "Known vulnerability in flask (PYSEC-TEST-0001).",
+            "Upgrade flask.",
+        )
+
+    monkeypatch.setattr("secuscan.dependency_audit.audit_requirements_file", fake_audit)
+    with pytest.raises(DependencyAuditBatchError) as captured:
+        scan_dependencies(tmp_path)
+
+    error = captured.value
+    assert error.checked_count == 1
+    assert error.total_count == 2
+    assert len(error.errors) == 1
+    assert "requirements-b.txt" in error.errors[0]
+    assert len(error.partial_result.findings) == 1
+    assert error.partial_result.findings[0].rule == "DEP-001"
+
+
+def test_dependency_audit_batch_error_when_every_input_fails(tmp_path, monkeypatch):
+    (tmp_path / "requirements.txt").write_text("flask==1.0\\n", encoding="utf-8")
+
+    def failing_audit(path, result):
+        raise DependencyAuditError("simulated failure")
+
+    monkeypatch.setattr("secuscan.dependency_audit.audit_requirements_file", failing_audit)
+    with pytest.raises(DependencyAuditBatchError) as captured:
+        scan_dependencies(tmp_path)
+
+    assert captured.value.checked_count == 0
+    assert captured.value.total_count == 1
+    assert captured.value.partial_result.findings == []
