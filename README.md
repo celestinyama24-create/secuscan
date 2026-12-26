@@ -109,6 +109,8 @@ les affectations annotées. En production HTTPS, ces cookies doivent être trans
 uniquement sur des connexions sécurisées. Les configurations locales de développement
 peuvent nécessiter des valeurs différentes.
 
+La règle `COOKIE-004` signale `SESSION_COOKIE_HTTPONLY=False` : le navigateur peut alors exposer le cookie de session au JavaScript de la page. En production, conserver `SESSION_COOKIE_HTTPONLY=True`. Ce contrôle ne signale pas `CSRF_COOKIE_HTTPONLY=False`, qui peut être nécessaire lorsque l'application lit le jeton CSRF côté JavaScript.
+
 ### Configuration de déploiement Django
 
 La règle `CFG-002` signale les configurations explicitement risquées : redirection HTTPS
