@@ -68,18 +68,43 @@ def _validate_report(report: Any, scan_id: str) -> Dict[str, Any]:
     ):
         raise ValueError(message)
 
+    severity_order = ("critique", "haute", "moyenne", "faible", "info")
+    severity_counts = summary.get("by_severity")
+    if (
+        not isinstance(severity_counts, dict)
+        or total_findings != len(findings)
+        or any(
+            isinstance(count, bool) or not isinstance(count, int) or count < 0
+            for count in severity_counts.values()
+        )
+        or sum(severity_counts.values()) != total_findings
+    ):
+        raise ValueError(message)
+
+    actual_counts = {severity: 0 for severity in severity_order}
     for finding in findings:
         if (
             not isinstance(finding.get("file"), str)
             or isinstance(finding.get("line"), bool)
             or not isinstance(finding.get("line"), int)
-            or finding["line"] < 0
+            or finding["line"] < 1
             or not isinstance(finding.get("rule"), str)
-            or not isinstance(finding.get("severity"), str)
+            or not finding["rule"]
+            or finding.get("severity") not in actual_counts
             or not isinstance(finding.get("message"), str)
             or not isinstance(finding.get("fix"), str)
         ):
             raise ValueError(message)
+        actual_counts[finding["severity"]] += 1
+
+    if any(severity_counts.get(severity, 0) != count for severity, count in actual_counts.items()):
+        raise ValueError(message)
+    expected_risk = next(
+        (severity for severity in severity_order if actual_counts[severity]),
+        "aucun",
+    )
+    if risk_level != expected_risk:
+        raise ValueError(message)
     return report
 
 
