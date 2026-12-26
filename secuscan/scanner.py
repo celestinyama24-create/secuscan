@@ -2326,7 +2326,9 @@ def scan_directory(root: Path) -> ScanResult:
     """Analyse un fichier unique ou récursivement un répertoire."""
     result = ScanResult()
     root = Path(root)
-    if not root.exists():
+    # Refuser explicitement une racine symbolique : elle peut rediriger
+    # l'analyse vers un fichier ou un répertoire extérieur au périmètre choisi.
+    if root.is_symlink() or not root.exists():
         return result
 
     directory_scan = root.is_dir()
