@@ -166,3 +166,68 @@ def test_cli_path_error_is_localized_in_english(tmp_path, capsys):
     else:
         raise AssertionError("argparse should reject a missing path")
     assert "Path not found:" in capsys.readouterr().err
+
+
+
+def test_cli_reports_partial_dependency_audit_and_keeps_findings(tmp_path, capsys, monkeypatch):
+    from secuscan.dependency_audit import DependencyAuditBatchError
+    from secuscan.scanner import ScanResult
+
+    source = tmp_path / "project"
+    source.mkdir()
+    (source / "requirements-a.txt").write_text("flask==1.0\\n", encoding="utf-8")
+    (source / "requirements-b.txt").write_text("requests==2.0\\n", encoding="utf-8")
+    partial = ScanResult()
+    partial.add(
+        "requirements-a.txt", 0, "DEP-001", "haute",
+        "Known vulnerability in flask (PYSEC-TEST-0001).",
+        "Upgrade flask.",
+    )
+
+    def partial_scan(_root):
+        raise DependencyAuditBatchError(
+            [f"{source / 'requirements-b.txt'}: simulated registry failure"],
+            partial,
+            checked_count=1,
+            total_count=2,
+        )
+
+    monkeypatch.setattr("secuscan.cli.scan_dependencies", partial_scan)
+    code = main([
+        str(source), "--dependencies", "--json", "--no-history", "--language", "en"
+    ])
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+
+    assert code == 2
+    assert report["dependency_audit"]["status"] == "partial"
+    assert report["dependency_audit"]["files_checked"] == 1
+    assert report["dependency_audit"]["files_total"] == 2
+    assert "requirements-b.txt" in report["dependency_audit"]["failed_files"][0]
+    assert any(item["rule"] == "DEP-001" for item in report["findings"])
+    assert "simulated registry failure" in captured.err
+
+
+def test_cli_reports_failed_dependency_audit_when_all_inputs_fail(tmp_path, capsys, monkeypatch):
+    from secuscan.dependency_audit import DependencyAuditBatchError
+    from secuscan.scanner import ScanResult
+
+    source = tmp_path / "project"
+    source.mkdir()
+    (source / "requirements.txt").write_text("flask==1.0\\n", encoding="utf-8")
+
+    def failed_scan(_root):
+        raise DependencyAuditBatchError(
+            ["requirements.txt: invalid registry response"],
+            ScanResult(),
+            checked_count=0,
+            total_count=1,
+        )
+
+    monkeypatch.setattr("secuscan.cli.scan_dependencies", failed_scan)
+    assert main([
+        str(source), "--dependencies", "--json", "--no-history", "--language", "en"
+    ]) == 2
+    report = json.loads(capsys.readouterr().out)
+    assert report["dependency_audit"]["status"] == "failed"
+    assert report["dependency_audit"]["reason"] == "all_inputs_failed"
